@@ -290,7 +290,7 @@ test('a saved FK profile opens without Apps Script refresh or eager performance 
   assert.equal(refreshes,0);
   assert.deepEqual(f.paths,[`functionalProfiles/${person.uid}`,`functionalRecognition/${person.uid}`]);
   f.openSource('performance');await turn();
-  assert.equal(f.paths.filter(path=>path===`functionalPerformance/${person.uid}`).length,1);
+  assert.equal(f.paths.filter(path=>path===`functionalPerformance/${person.uid}`).length,0);
  }finally{cleanup();}
 });
 
@@ -327,7 +327,11 @@ test('the total view shows the confirmed activity percentage and waits for a rea
  const uid=person.uid,updatedAt=Date.now();let contributionReads=0;
  const scoreDocs=new Map([[`functionalPerformance/${uid}`,{uid,total:25,percentage:81,updatedAt}]]);
  let stamp=updatedAt,points=81;
- const f=ui({scoreDocs,rankingPeople:groupPeople(uid),nativeRanking:async()=>confirmedRanking(uid,'team',false,stamp,points,100),
+ let reads=0;
+ const f=ui({scoreDocs,rankingPeople:groupPeople(uid),nativeRanking:async input=>{
+   assert.equal(input.fixed,true);reads++;
+   return {code:'FK_FIXED',group:'team',confirmedAt:stamp,rankingMonitor:{cutoff:stamp,stage:'ok'},fixed:[{uid,score:{percentage:points,points,maximum:100,updatedAt:stamp}}]};
+ },
   contributionHistory:async()=>{contributionReads++;throw Error('not expected');}}),cleanup=await f.run();
  try{
   f.openSource('performance');await turn();
@@ -338,14 +342,15 @@ test('the total view shows the confirmed activity percentage and waits for a rea
   assert.doesNotMatch(f.detailBody.innerHTML,/Atividades pontuadas|PONTOS TOTAIS ADQUIRIDOS|Margens de avaliação|25 pontos/);
   assert.ok(!f.paths.some(path=>path.startsWith('functionalPerformanceDetails')));
   assert.equal(contributionReads,0);
-  assert.deepEqual(f.updates,['FI']);
+  assert.deepEqual(f.updates,[]);
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:30,percentage:90,updatedAt:updatedAt+1}},{fromCache:true});
   assert.match(f.detailBody.innerHTML,/81%/);
   stamp=updatedAt+2;points=40;
+  f.openSource('performance');await turn();assert.equal(reads,1);
   f.emit(`functionalPerformance/${uid}`,{[uid]:{uid,total:10,percentage:40,updatedAt:stamp}});await turn();
-  assert.match(f.detailBody.innerHTML,/DESEMPENHO EM ATIVIDADES[\s\S]*40%/);
-  assert.match(f.detailBody.innerHTML,/data-fk-activity-score data-tone="low"/);
-  assert.doesNotMatch(f.detailBody.innerHTML,/81%|data-fk-final/);
+  assert.match(f.detailBody.innerHTML,/81%/);
+  assert.match(f.detailBody.innerHTML,/data-fk-activity-score data-tone="high"/);
+  assert.equal(reads,1);
   f.openSource('functionalAssessment');await turn();
   assert.equal(f.detailTitle.textContent,'Desempenho Funcional');
   assert.match(f.detailBody.innerHTML,/ainda não está disponível para preenchimento/);
@@ -1000,6 +1005,7 @@ test('percentuais decimais e saldo zero ou negativo aparecem separadamente após
   assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">80,25%/);
   for(points of [0,-1]){
    f.emit(path,{[uid]:{uid,total:points,percentage:0,updatedAt:++stamp}});await turn();
+   f.openSource('performance');await turn();
    assert.match(f.detailBody.innerHTML,/functional-total-orb-value" data-state="ready">0%/);
   }
  }finally{cleanup();}

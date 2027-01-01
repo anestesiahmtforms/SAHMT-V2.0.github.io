@@ -22,9 +22,9 @@ export function renderRankingMonitor(monitor={},totals=[],now=Date.now()){
   const cutoff=instant(monitor.cutoff);
   const publication=instant(monitor.publishedAt);
   const checked=instant(monitor.checkedAt);
-  const stale=!Number.isFinite(checked)||checked>now||now-checked>delayLimit;
+  const stale=monitor.fixed?now-cutoff>13*3600000:!Number.isFinite(checked)||checked>now||now-checked>delayLimit;
   const latestDirect=totals.reduce((latest,row)=>Math.max(latest,instant(row.updatedAt)||0),0)||NaN;
-  const status=monitor.stage==='error'?'A última verificação encontrou uma falha.':
+  const status=monitor.fixed?(stale?'Última consolidação disponível':'Resultado consolidado'):monitor.stage==='error'?'A última verificação encontrou uma falha.':
     stale?'Verificação sem confirmação recente.':
     monitor.stage==='waiting'?'Verificando lançamentos pendentes.':'Verificação em dia.';
   const lines=Object.entries(modules).map(([key,label])=>{
@@ -49,7 +49,8 @@ export function renderRankingMonitor(monitor={},totals=[],now=Date.now()){
     '<p>Última publicação do ranking consolidado · '+esc(date(publication))+'</p>'+
     (!Number.isFinite(publication)&&Number.isFinite(cutoff)?'<p>Dados consolidados até '+esc(date(cutoff))+'</p>':'')+
     '<p>Última verificação · '+esc(date(checked))+' · '+esc(status)+'</p>'+
+    (monitor.fixed?'<p>Próximas consolidações às 00h30, 12h30 e 18h30 (Brasília). As atividades, contribuições e penalidades entram na próxima publicação confirmada.</p><ul>'+lines+'</ul></details>':
     '<p>O tempo vai da gravação na origem à publicação no ranking. Com a classificação visível, o aplicativo confere automaticamente os lançamentos confirmados.</p><ul>'+lines+
     '<li><strong>Contribuições, ações e Educação Continuada</strong><span>Crédito e saldo gravados juntos · último lançamento consultado neste grupo · '+esc(date(latestDirect))+'</span></li>'+
-    '<li><strong>Convocações e atividades obrigatórias</strong><span>Consulta direta à Comunicação · última leitura · '+esc(date(now))+'</span></li></ul></details>';
+    '<li><strong>Convocações e atividades obrigatórias</strong><span>Consulta direta à Comunicação · última leitura · '+esc(date(now))+'</span></li></ul></details>');
 }

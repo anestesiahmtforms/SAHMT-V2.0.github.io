@@ -1505,7 +1505,7 @@ function fkScheduledPublication_(slot){
     // Never re-run a large read after an ambiguous timeout or a failed source.
     props.setProperty('FK_LAST_SCHEDULED_SLOT',String(slot));
     fkSlotMeter_={slot:slot,reads:{},writes:0,partial:false,code:'FAILED'};
-    var result=consolidateTeamPerformance_(true,Date.now());
+    var result=consolidateTeamPerformance_(true,Date.now(),true);
     fkSlotMeter_.code=result.code;
     return result;
   }catch(error){
@@ -1526,14 +1526,14 @@ function fkScheduledPublication_(slot){
 
 function refreshTeamPerformance_(idToken) {
   if (!authorizeFaUser_(idToken).administrator) throw new Error('FK_AUTH_DENIED');
-  return syncTeamPerformance_();
+  return syncTeamPerformance_(true);
 }
 
-function syncTeamPerformance_() {
+function syncTeamPerformance_(fixed) {
   // The web app runs as its deploying owner. Keep the HMAC replay lock independent.
   var lock = LockService.getUserLock();
   if (!lock.tryLock(0)) throw new Error('FK_PERFORMANCE_SYNC_BUSY');
-  try { return consolidateTeamPerformance_(false); }
+  try { return consolidateTeamPerformance_(false,undefined,fixed); }
   finally { lock.releaseLock(); }
 }
 
@@ -1739,7 +1739,39 @@ function syncChangedScores_() {
   } finally {lock.releaseLock();}
 }
 
-function consolidateTeamPerformance_(confirmed,cutoff) {
+// FI can retrieve a named document, but cannot enumerate FK collections.
+function fkFixedInput_(cutoff,writer){
+  var spec=[
+    ['functionalScoringRules',['points','updatedAt','version','revisions'],3200],
+    ['functionalContributionScores',['uid','cents','title','source','activityAt','updatedAt'],4000],
+    ['functionalContributionTotals',['uid','cents','updatedAt'],400]
+  ];
+  var root='projects/'+fkSetting_('fkProject')+'/databases/(default)/documents';
+  var results=fkBatchReads_(spec.map(function(item){
+    return {url:'https://firestore.googleapis.com/v1/'+root+':runQuery',method:'post',
+      contentType:'application/json',headers:{Authorization:'Bearer '+writer},muteHttpExceptions:true,
+      payload:JSON.stringify({readTime:new Date(cutoff).toISOString(),structuredQuery:{
+        from:[{collectionId:item[0]}],select:{fields:item[1].map(function(fieldPath){return {fieldPath:fieldPath};})},limit:item[2]+1
+      }})};
+  })).map(function(response,i){
+    if(response.getResponseCode()!==200)throw Error('FK_FIXED_SOURCE_INVALID');
+    var rows=JSON.parse(response.getContentText());
+    if(!Array.isArray(rows)||!rows.length||rows.some(function(r){return r.error||!r.document&&!r.readTime;}))throw Error('FK_FIXED_SOURCE_INVALID');
+    var values=rows.filter(function(r){return r.document;}).map(function(r){
+      var row=decodeFirestoreFields_(r.document.fields||{});
+      if(i===0)row.id=r.document.name.split('/').pop();
+      if(i===1&&typeof row.updatedAt==='string')row.updatedAt=Date.parse(row.updatedAt);
+      return row;
+    });
+    if(values.length>spec[i][2])throw Error('FK_FIXED_SOURCE_LIMIT');
+    return values;
+  });
+  var packed=JSON.stringify({catalog:results[0],entries:results[1],totals:results[2]});
+  if(Utilities.newBlob(packed).getBytes().length>950000)throw Error('FK_FIXED_SOURCE_LIMIT');
+  return {update:{name:root+'/functionalPerformanceRuntime/fixed-input',fields:toFirestoreFields_({cutoff:cutoff,packed:packed})}};
+}
+
+function consolidateTeamPerformance_(confirmed,cutoff,fixed) {
   var lastRun = Number(PropertiesService.getScriptProperties().getProperty('FK_PERFORMANCE_UPDATED_AT') || 0);
   if (!confirmed && Date.now() - lastRun < 50 * 60 * 1000) return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
   if(!cutoff)cutoff=fkRefreshSources_();
@@ -2077,6 +2109,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
   Object.keys(samples).forEach(function(module){
     if(samples[module].batch===updatedAt)samples[module].estimatedCommitAt=estimatedCommitAt;
   });
+  if(fixed)publish.push(fkFixedInput_(updatedAt,fkWriter));
   // Publish the group summaries and their access watermark in a single commit.
   var packedGroups={},packedBytes=0;
   Object.keys(groupRows).forEach(function(group){

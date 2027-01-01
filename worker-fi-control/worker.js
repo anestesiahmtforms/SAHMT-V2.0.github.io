@@ -1,3 +1,4 @@
+import {publishRanking,frozenRanking} from './frozen-ranking.js';
 import {settleGra} from './gra-due.js';
 import {publicationSync} from './fd-publication.js';
 import {createActivitySource} from '../communication/activity-source.js';
@@ -262,6 +263,14 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
  },async fetch(request,env,ctx){
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'},json=(data,status=200)=>Response.json(data,{status,headers});
   const url=new URL(request.url);
+  if(url.pathname==='/internal/fixed-ranking'&&request.method==='POST'){
+   if(env.FI_CONTROL_ENABLED!=='true'||!env.FK_PUBLICATION_KEY||request.headers.get('Authorization')!=='Bearer '+env.FK_PUBLICATION_KEY)
+    return json({code:'FI_FORBIDDEN'},403);
+   const minimum=Number(request.headers.get('X-FK-Cutoff'));
+   if(!Number.isSafeInteger(minimum)||minimum<=0||minimum>Date.now()+60000)return json({code:'FI_INPUT_INVALID'},400);
+   try{return json(await publishRanking(runtime(env,boundedFetch(fetchImpl)),{minimum}));}
+   catch(error){return json({code:error.code||'FK_PUBLICATION_FAILED'},503);}
+  }
   if(url.pathname==='/internal/message-receipt'&&request.method==='POST'){
    if(env.FI_CONTROL_ENABLED!=='true'||!env.FF_BANNER_POLICY_KEY||request.headers.get('Authorization')!=='Bearer '+env.FF_BANNER_POLICY_KEY)return json({code:'FI_FORBIDDEN'},403);
    try{
@@ -381,6 +390,10 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     return json(result.completed?{id,receiptRequired:true}:{id,completed:false,serverNow:Date.now(),unavailable:result.unavailable===true});
    }
    if(activity){
+    if(body.input.fixed===true){
+     const {fixed,...input}=body.input;
+     return json(await readActivity(actor,input,rt.participantGroups,rt.activity,rt.projections.FA,frozenRanking));
+    }
     if(body.input.history!==undefined){
      const directory=()=>readActivity(actor,{directory:true,group:body.input.group},rt.participantGroups,rt.activity,rt.projections.FA);
      return json(await historyResponse(actor,body.input,rt.receipts(),directory,rt.projections.FA));

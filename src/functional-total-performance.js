@@ -11,6 +11,7 @@ export function normalizePercentage(value){
 // A publicação individual não inclui todas as contribuições e obrigações.
 // Calcule os dois lados da razão com os mesmos totais da lista do grupo.
 export function activityFromRanking(ranking,group,subjectUid,rows){
+ if(ranking?.code==='FK_FIXED')return ranking.group===group?ranking.fixed.find(row=>row.uid===subjectUid)?.score??null:null;
  const cutoff=ranking?.rankingMonitor?.cutoff;
  const category={team:'EFETIVO',resident:'RESIDENTE',substitute:'SUBSTITUTO'}[group];
  if(!category||ranking?.group!==group||!Array.isArray(rows)||

@@ -24,6 +24,17 @@ async function signedEnvelope(payload, secret, now = Date.now(), nonce = crypto.
   return JSON.stringify({timestamp, nonce, payload:body, signature});
 }
 
+async function publishFixed(fetchImpl,env,cutoff){
+  if(!env.FK_PUBLICATION_KEY)throw Error('FK_PUBLICATION_CONFIG');
+  const r=await fetchImpl('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/internal/fixed-ranking',{
+    method:'POST',headers:{Authorization:'Bearer '+env.FK_PUBLICATION_KEY,'X-FK-Cutoff':String(cutoff)},
+    redirect:'error',signal:AbortSignal.timeout(45000)
+  });
+  if(!r.ok)throw Error('FK_PUBLICATION_FAILED');
+  const result=await r.json();
+  if(!['CURRENT','PUBLISHED'].includes(result.code)||!(result.cutoff>=cutoff))throw Error('FK_PUBLICATION_INCOMPLETE');
+}
+
 export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now} = {}) {
   return Object.freeze({
   async scheduled(event,env){
@@ -37,6 +48,7 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
     const {code}=await response.json();
     if(!['FK_PERFORMANCE_SYNCED','FK_PERFORMANCE_ALREADY_CURRENT'].includes(code))
       throw Error(/^FK_[A-Z0-9_]{1,70}$/.test(code)?code:'FK_SCHEDULE_FAILED');
+    await publishFixed(fetchImpl,env,slot);
     console.log(JSON.stringify({slot,code}));
   },
   async fetch(request, env) {
@@ -86,6 +98,7 @@ export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now}
         const response = await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},body,redirect:'follow',signal:AbortSignal.timeout(40000)});
         if (!response.ok) throw Error('UPSTREAM_REJECTED');
         const {code} = await response.json();
+        if(!checkOnly&&code==='FK_PERFORMANCE_SYNCED')await publishFixed(fetchImpl,env,1);
         if (['FK_PERFORMANCE_SYNCED','FK_PERFORMANCE_ALREADY_CURRENT'].includes(code)) return Response.json({code},{headers});
         if (code === 'FK_AUTH_DENIED') return Response.json({code},{status:403,headers});
         if (code === 'FK_PERFORMANCE_FC_PENDING' || code === 'FK_PERFORMANCE_SYNC_BUSY') return Response.json({code},{status:409,headers});

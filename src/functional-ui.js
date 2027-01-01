@@ -130,6 +130,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   // Only identified personal records receive a new edit action.
   const forms=rankingOnly?participantForms:Object.fromEntries(
     Object.entries(participantForms).filter(([key])=>Object.hasOwn(ownEditableFormLabels,key)));
+  const fixedGroups=new Map(),legacyGroups=new Set();
   let activeForm=null;
   let disposed = false;
   let stopAuth = () => {};
@@ -409,7 +410,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         functionalOnly: functionalOnly(selection||uid),activityPercentage:base?.percentage,activityGroup:subjectGroup,
         activityPoints:base?.points,activityMaximum:base?.maximum,
         functionalPercentage:evaluationPercentage,
-        activityReference:base?formatDisplayDateTime(base.updatedAt):'',
+        activityReference:base?formatDisplayDateTime(base.updatedAt)+' · Próxima prevista: '+formatDisplayDateTime(nextPublication()):'',
         activityState:value.state==='UNREAD'?'loading':value.state==='UNAVAILABLE'?'unavailable':'pending',
         canOpenFunctional:canOpenFunctionalAssessment(),
         subjectName
@@ -496,23 +497,33 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   // The leaderboard and the activity percentage share the same group totals.
-  async function readGroupRanking(group,isCurrent,signal,{force=false}={}){
+  // Session-local only. Never cache a statement or reuse a result after the next slot.
+
+  function nextPublication(now=Date.now()){
+    const midnight=Math.floor(now/86400000)*86400000;
+    return [3,15,21,27].map(hour=>midnight+(hour*60+30)*60000).find(t=>t>now);
+  }
+  async function readGroupRanking(group,isCurrent,signal,{force=false,bypass=false}={}){
     const viewer=faAuth.currentUser,fkViewer=getFunctionalAuth().currentUser;
     const active=()=>!signal.aborted&&isCurrent()&&viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth()?.currentUser;
     if(!active())throw Error('FK_SESSION_CHANGED');
-    async function readObligations(){
-      const {fiControlRequest}=await import('./fi-control-client.js');
-      if(!active())throw Error('FK_SESSION_CHANGED');
-      const result=await fiControlRequest('activity.read',{history:'ranking',group},uid,{signal});
-      if(!active()||!Array.isArray(result?.people))throw Error('FK_ACTIVITY_UNAVAILABLE');
-      return result;
-    }
-    // The standard FK endpoint checks for new points and reads current contribution totals.
-    const [native,ff]=await Promise.all([
-      readFunctionalActivityRanking({faAuth,uid,group,isCurrent:active,fast:!force,signal}),
-      readObligations()
-    ]);
+    const cached=fixedGroups.get(group);
+    if(!bypass&&cached&&cached.viewer===viewer&&cached.fkViewer===fkViewer&&cached.expires>Date.now())return cached.value;
+    const native=await readFunctionalActivityRanking({faAuth,uid,group,isCurrent:active,fast:!force,fixed:true,signal});
     if(!active())throw Error('FK_SESSION_CHANGED');
+    if(native.code==='FK_FIXED'){
+      const value={native};
+      const now=Date.now(),next=nextPublication(now);
+      const prior=nextPublication(native.confirmedAt);
+      const expires=Math.min(next,now+(prior<=now?60000:600000));
+      fixedGroups.set(group,{value,viewer,fkViewer,expires});
+      return value;
+    }
+    legacyGroups.add(group);
+    // Compatibility with an older ranking provider during a rolling update.
+    const {fiControlRequest}=await import('./fi-control-client.js');
+    const ff=await fiControlRequest('activity.read',{history:'ranking',group},uid,{signal});
+    if(!active()||!Array.isArray(ff?.people))throw Error('FK_ACTIVITY_UNAVAILABLE');
     return {native,ff};
   }
 
@@ -539,15 +550,20 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       }
       try{
         const {native,ff}=await waitWithTimeout(
-          readGroupRanking(group,active,controller.signal,{force:true}),30000,'FK_ACTIVITY_TIMEOUT',controller.signal);
+          readGroupRanking(group,active,controller.signal,{force:true,bypass:!!force}),30000,'FK_ACTIVITY_TIMEOUT',controller.signal);
         if(!active())return;
         if(subjectUid!==uid&&(!administrator||native.canInspectAllActivityScores!==true))throw Error('FK_TEAM_ACCESS_DENIED');
-        const data=activityFromRanking(native,group,subjectUid,rankGroup(native,ff,group));
+        const data=activityFromRanking(native,group,subjectUid,native.fixed??rankGroup(native,ff,group));
         if(!data||data.updatedAt<latest){
           if(data&&!force)return void load(true);
           throw Error('FK_ACTIVITY_UNAVAILABLE');
         }
         latest=data.updatedAt;
+        if(native.code==='FK_FIXED'){
+          unsubscribe?.();
+          const timer=setTimeout(()=>{if(current())void load(true);},nextPublication()-Date.now()+90000);
+          unsubscribe=()=>clearTimeout(timer);
+        }
         rankedPerformance={state:'READY',data:{...data,confirmedForAdvisor:!native.refreshNeeded&&!['error','waiting'].includes(native.rankingMonitor?.stage)}};
       }catch{
         if(!active())return;
@@ -556,19 +572,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       renderSourceDetail();
     }
     void load(retry);
-    // Watch for new publications only. A partial percentage must never
-    // overwrite a complete group score, even if the document arrives later.
-    if(group==='team'&&(!folderControls||folderControls.automatic(sourceFolders.performance)&&folderControls.automatic('desempenho-atividades'))){
-      try{
-        unsubscribe=onSnapshot(doc(getFunctionalFirestore(),'functionalPerformance',subjectUid),{includeMetadataChanges:true},snapshot=>{
-          if(!current()||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
-          const score=snapshot.data();
-          if(score?.uid!==subjectUid||!Number.isSafeInteger(score.updatedAt)||score.updatedAt<=latest)return;
-          latest=score.updatedAt;
-          if(rankedPerformance?.state==='READY')void load(true);
-        },()=>{});
-      }catch{/* Group reads remain independently authorized. */}
-    }
   }
 
   function watchPerformance(group,retry=false){
@@ -917,12 +920,6 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     if(view==='total'&&['team','substitute'].includes(group))void readEvaluationScore(selection||uid,'performance');
     watchPerformance(group);
     if(view==='total'||group!=='team')return;
-    const ticket=resultRequest;
-    const active=()=>ownSession()&&detailDialog.open&&openSource==='performance'&&ticket===resultRequest;
-    void refreshFunctionalRanking({faAuth,uid,checkOnly:true,isCurrent:active}).catch(()=>{
-      if(active())detailDialog.querySelector('[data-fk-detail-body]')?.insertAdjacentHTML?.('beforeend',
-        '<p role="status">Não foi possível verificar novos pontos. Consulte a última publicação disponível.</p>');
-    });
     if(view==='activities'){
       void openObligationScores();
       void openContributionHistory();
@@ -1036,6 +1033,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         for(const off of watches.splice(0))off();
       }
       function subscribe(){
+        if(!legacyGroups.has(group))return;
         if(!allowed()||watches.length)return;
         const target=personId||uid;
         for(const collection of ['functionalContributionTotals',...(group==='team'&&activityGroup==='team'?['functionalPerformance']:[])]){
@@ -1090,7 +1088,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         const turn=controller=new AbortController();
         const valid=()=>allowed()&&!turn.signal.aborted&&controller===turn;
         try{
-          const {native,ff}=await waitWithTimeout(readGroupRanking(group,valid,turn.signal),30000,'FK_RANKING_TIMEOUT',turn.signal);
+          const {native,ff}=await waitWithTimeout(readGroupRanking(group,valid,turn.signal,{bypass:forceCheck}),30000,'FK_RANKING_TIMEOUT',turn.signal);
           if(!valid())return;
           const next=rankGroup(native,ff,group);
           const inspect=administrator&&native.canInspectAllActivityScores===true;
@@ -1100,10 +1098,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
             return;
           }
           paintList({...native,refreshNeeded:false},next,inspect,group);
-          if(forceCheck||native.refreshNeeded&&!repaint)void checkBatch(native.rankingMonitor?.cutoff);
+          if(native.code!=='FK_FIXED'&&(forceCheck||native.refreshNeeded&&!repaint))void checkBatch(native.rankingMonitor?.cutoff);
           else batchNotice(incomplete(native));
           if(person){
-            const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent:valid,fast:true,signal:turn.signal}),
+            const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,fixed:true,subjectUid:person.uid,isCurrent:valid,fast:true,signal:turn.signal}),
               25000,'FK_RANKING_TIMEOUT',turn.signal);
             if(!valid())return;
             paintDetails(person,data.sections);
@@ -1124,10 +1122,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         }finally{
           turn.abort();
           controller=null;
-          schedule(queued?300:failures?Math.min(600000,15000*2**failures):600000);
+          schedule(queued?300:failures?Math.min(600000,15000*2**failures):(legacyGroups.has(group)?600000:nextPublication()-Date.now()+90000));
         }
       }
-      const updates=['communication:activity-completed','html-training-score-updated','sahmt-activities-changed'];
+      const updates=[];
       for(const event of updates)win.addEventListener(event,changed);
       const refresh=page.createElement?.('button');
       if(refresh){
@@ -1135,6 +1133,24 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         refresh.textContent='Atualizar classificação';
         refresh.onclick=()=>{manual=true;changed();};
         body.append?.(refresh);
+      }
+      let rebuild;
+      if(administrator&&page.createElement){
+        rebuild=page.createElement('button');
+        rebuild.type='button';
+        rebuild.textContent='Consolidar agora';
+        rebuild.onclick=async()=>{
+          if(!allowed()||rebuild.disabled||!win.confirm('Consolidar os resultados de todos os grupos antes do próximo horário?'))return;
+          rebuild.disabled=true;
+          try{
+            const outcome=await refreshFunctionalRanking({faAuth,uid,isCurrent:allowed});
+            if(!allowed())return;
+            fixedGroups.clear();manual=true;changed();
+            rebuild.textContent=outcome==='FK_PERFORMANCE_ALREADY_CURRENT'?'Consolidação recente · verificar novamente':'Consolidar agora';
+          }catch{if(allowed())rebuild.textContent='Falha ao consolidar · tentar novamente';}
+          finally{rebuild.disabled=false;}
+        };
+        body.append?.(rebuild);
       }
       page.addEventListener('visibilitychange',resume);
       win.addEventListener('online',resume);
@@ -1144,7 +1160,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       stopLive=()=>{
         closed=true;
         pause();
-        refresh?.remove?.();
+        refresh?.remove?.();rebuild?.remove?.();
         for(const event of updates)win.removeEventListener(event,changed);
         page.removeEventListener('visibilitychange',resume);
         win.removeEventListener('online',resume);
@@ -1153,7 +1169,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         win.removeEventListener('pagehide',pause);
       };
       subscribe();
-      schedule(delay);
+      schedule(delay===600000&&!legacyGroups.has(group)?nextPublication()-Date.now()+90000:delay);
     }
     function paintList(native,next,inspect,group){
       if(ownSession()&&group===activityGroup&&!functionalOnly(uid)){
@@ -1166,7 +1182,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const monitorOpen=result.querySelector?.('.functional-ranking-monitor')?.open;
       const confirmed=native.liveChecklist?'<p role="status">Checklist atualizado com os lançamentos confirmados.</p>':native.confirmedAt?'<p role="status">Classificação de '+escapeHtml(formatDisplayDateTime(native.confirmedAt))+
         (native.refreshNeeded?' · Atualizando…':'')+'</p>':'';
-      const markup=confirmed+renderRankingMonitor(native.rankingMonitor,native.totals)+list;
+      const markup=confirmed+renderRankingMonitor(native.code==='FK_FIXED'?{...native.rankingMonitor,fixed:true}:native.rankingMonitor,native.totals)+list;
       if(listMarkup===markup)return;
       const existing=result.querySelector?.('.functional-activity-ranking');
       if(existing&&listMarkup.endsWith(list)&&list.startsWith('<ol')){
@@ -1319,7 +1335,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       try{
         reading?.abort();
         reading=new AbortController();
-        const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal}),
+        const data=await waitWithTimeout(readFunctionalActivityRanking({faAuth,uid,group,fixed:true,subjectUid:person.uid,isCurrent,fast:true,signal:reading.signal}),
           25000,'FK_RANKING_TIMEOUT',reading.signal);
         if(isCurrent()){
           paintDetails(person,data.sections);
@@ -1361,6 +1377,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
         if(!isCurrent()||showingPerson)return;
         const display=value=>paintList(value,rankGroup(value,ff,group),administrator&&value.canInspectAllActivityScores===true,group);
         display(native);
+        if(legacyGroups.has(group))watchRanking();
         batchNotice(incomplete(native));
         if(native.refreshNeeded){
           const valid=()=>isCurrent()&&!showingPerson;

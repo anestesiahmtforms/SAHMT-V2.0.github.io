@@ -243,9 +243,14 @@ test('FK cron signs only the three São Paulo slots and exposes no schedule rout
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
  const cron='30 3,15,21 * * *';
  assert.ok(config.includes('crons = ["'+cron+'"]'));
- const env={FK_AUTH_ORIGIN:'https://example.test',APPS_SCRIPT_URL:'https://script.google.com/test',FK_HMAC_SECRET:'x'.repeat(32)};
+ const env={FK_AUTH_ORIGIN:'https://example.test',APPS_SCRIPT_URL:'https://script.google.com/test',FK_HMAC_SECRET:'x'.repeat(32),FK_PUBLICATION_KEY:'test'};
  const calls=[];
  const worker=createFunctionalAuthWorker({fetchImpl:async(url,request)=>{
+  if(url.endsWith('/internal/fixed-ranking')){
+   assert.equal(request.headers.Authorization,'Bearer test');
+   assert.equal(Number(request.headers['X-FK-Cutoff']),calls.at(-1).slot);
+   return Response.json({code:'PUBLISHED',cutoff:calls.at(-1).slot});
+  }
   assert.equal(url,env.APPS_SCRIPT_URL);
   const signed=JSON.parse(request.body);
   assert.match(signed.signature,/^[a-f0-9]{64}$/);
@@ -453,6 +458,7 @@ function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V
    const {from,where,select}=body.structuredQuery,target=from[0].collectionId;
    if(fbOverflow&&target==='fbPerformanceAwards'&&where.fieldFilter)return json(Array.from({length:4001},(_,i)=>({document:document(prefix+target+'/'+i,fbAward)})));
    assert.ok(select.fields.length);
+   if(!data[target]?.length)return json([{readTime:new Date().toISOString()}]);
    return json((data[target]||[]).map(([id,value])=>{
     if(pooledOccurrences&&target==='fcPerformanceAwards'&&!select.fields.some(field=>field.fieldPath==='evidence.poolId')){
      const {poolId,...evidence}=value.evidence;

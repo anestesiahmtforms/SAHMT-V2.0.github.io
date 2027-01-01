@@ -153,7 +153,7 @@ export function renderActivityRanking(rows,group,viewerUid='',canInspectAllActiv
     const confirmed=Number.isFinite(person.total);
     const points=confirmed?pointLabel(person.total):'Aguardando consolidação';
     const privateRow=privateActivityScore(person.uid);
-    const position=confirmed?(privateRow?index+1:++publicPosition)+'º':'—';
+    const position=confirmed?(person.rank??(privateRow?index+1:++publicPosition))+'º':'—';
     const note=privateRow?'Posição privada':'';
     const own=viewerUid!==''&&person.uid===viewerUid;
     const canOpen=own||canInspectAllActivityScores;
@@ -353,6 +353,7 @@ export function renderRankingActivityDetails(person, sections=[], {available=tru
 }
 
 export function rankGroup(native,ff,group){
+    if(native.code==='FK_FIXED')return native.fixed.map(row=>({...row,activities:new Map(row.activities),replacedCredits:new Set(row.replacedCredits)}));
     const people=ff.people.filter(person=>person.institutionalGroup===group);
     const performance=new Map(native.rows.map(row=>[row.uid,row]));
     const rules=new Map(native.rules.map(row=>[row.documentId,row]));

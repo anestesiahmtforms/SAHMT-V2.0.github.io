@@ -99,13 +99,13 @@ async function details(db,group,uid,own,policy){
 
 // Only return labels for the authorized institutional group. Personal records,
 // e-mail addresses, category documents and permission flags stay on the server.
-async function activityMembers(group,actor,admin,people,profiles){
+export async function activityMembers(group,actor,admin,people,profiles,publication=false){
   const categories={team:['EFETIVO'],resident:['RESIDENTE','RESIDENTE_1','RESIDENTE_2','RESIDENTE_3'],substitute:['SUBSTITUTO']};
   const assignments=(await Promise.all(categories[group].map(value=>
     people.list('userCategories',[{field:'memberCategories',op:'ARRAY_CONTAINS',value}],401)))).flat();
   const candidates=assignments.filter(a=>validId(a.uid)&&typeof a.email==='string'&&
     assignedInstitutionalGroup(a,a)===group&&!isSystemOwnerEmail(a.email)&&
-    canSeeActivityScore(a.uid,actor.uid,admin)&&!functionalOnly(a.uid,actor.scoredPolicy));
+    (publication||canSeeActivityScore(a.uid,actor.uid,admin))&&!functionalOnly(a.uid,actor.scoredPolicy));
   if(candidates.length>400)unavailable();
   const rows=await profiles.getMany(candidates.map(a=>['users',a.uid]),['uid','email','displayName','sigla','access','active']);
   const members=new Map();
@@ -119,7 +119,7 @@ async function activityMembers(group,actor,admin,people,profiles){
   return {code:'FK_ACTIVITY_MEMBERS',group,people:[...members.values()]};
 }
 
-export async function readActivity(actor,input,people,db,profiles){
+export async function readActivity(actor,input,people,db,profiles,readFrozen){
   const {group,subjectUid,summaryAt}=input;
   const directory=input.directory===true;
   if(!groups.includes(group)||Object.keys(input).some(k=>!(directory?['group','directory']:['group','subjectUid','summaryAt']).includes(k))||
@@ -131,6 +131,7 @@ export async function readActivity(actor,input,people,db,profiles){
   if(subjectUid&&!admin&&subjectUid!==actor.uid)deny();
   const affiliation=admin?'team':assignedInstitutionalGroup(await people.get('userCategories',await institutionalAssignmentKey(actor.email)),actor);
   if(!admin&&affiliation!=='team'&&affiliation!==group)deny();
+  if(readFrozen)return readFrozen(actor,group,admin,db,subjectUid);
   if(directory)return activityMembers(group,actor,admin,people,profiles);
   if(subjectUid)return details(db,group,subjectUid,subjectUid===actor.uid&&group===affiliation,actor.scoredPolicy);
   return classification(db,group,admin,actor.scoredPolicy,actor.uid,summaryAt);

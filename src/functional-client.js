@@ -22,7 +22,19 @@ export async function refreshFunctionalRanking({faAuth,uid,checkOnly=false,isCur
   return result.code;
 }
 
-export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,isCurrent=()=>true,fetchImpl=fetch,fast=false,signal}={}) {
+export async function readFunctionalActivityRanking({faAuth,uid,group,subjectUid,fixed=false,isCurrent=()=>true,fetchImpl=fetch,fast=false,signal}={}) {
+  if(fixed){
+    const user=faAuth?.currentUser;
+    const check=()=>{if(!user||user.uid!==uid||user!==faAuth.currentUser||!isCurrent()||signal?.aborted)throw Error('FK_SESSION_CHANGED');};
+    check();
+    const {fiControlRequest}=await import('./fi-control-client.js');
+    check();
+    const data=await fiControlRequest('activity.read',{fixed:true,group,subjectUid},uid,{signal});
+    check();
+    if(data.group!==group||(subjectUid?data.code!=='FK_ACTIVITY_DETAILS'||data.uid!==subjectUid:
+        data.code!=='FK_FIXED'||!Array.isArray(data.fixed)||!Number.isSafeInteger(data.confirmedAt)))throw Error('FK_ACTIVITY_UNAVAILABLE');
+    return data;
+  }
   if(fast&&['team','resident','substitute'].includes(group)){
     const user=faAuth?.currentUser;
     const check=()=>{
