@@ -22,7 +22,7 @@ export async function scheduleReminders(args){
 async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},stage){
  const {date,action,own,scope,text,id}=body;
  const recent=action==='recent';
- const fields=recent?['date','action','cursor']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
+ const fields=recent?['date','action','cursor','includeFuture']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id']:
   action==='remove'?['date','action','own','id']:null;
  if(!fields||Object.keys(body).some(k=>!fields.includes(k))||typeof date!=='string'||!isValidDateKey(date)||
     (own!==undefined&&!sigla(own)))invalid();
@@ -51,28 +51,32 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
  if(recent){
   const today=localDateKey();
   if(date!==today)invalid();
-  const start=new Date(today+'T12:00:00Z'),day=start.getUTCDate();
-  start.setUTCMonth(start.getUTCMonth()-3,1);
-  const endMonth=new Date(start);
-  endMonth.setUTCMonth(start.getUTCMonth()+1,0);
-  start.setUTCDate(Math.min(day,endMonth.getUTCDate()));
-  const from=start.toISOString().slice(0,10),cursor=body.cursor??from;
-  if(typeof cursor!=='string'||!isValidDateKey(cursor)||cursor<from||cursor>today)invalid();
+  if(body.includeFuture!==undefined&&typeof body.includeFuture!=='boolean')invalid();
+  function offset(months){
+   const target=new Date(today+'T12:00:00Z'),day=target.getUTCDate();
+   target.setUTCMonth(target.getUTCMonth()+months,1);
+   const last=new Date(target);
+   last.setUTCMonth(target.getUTCMonth()+1,0);
+   target.setUTCDate(Math.min(day,last.getUTCDate()));
+   return target.toISOString().slice(0,10);
+  }
+  const from=offset(-3),to=body.includeFuture?offset(12):today,cursor=body.cursor??from;
+  if(typeof cursor!=='string'||!isValidDateKey(cursor)||cursor<from||cursor>to)invalid();
   stage('RECENT');
   const prefix=root+'/scheduleReminders/',limit=8;
   const bound=d=>({values:[{referenceValue:prefix+d}]});
   const result=await post('runQuery',{structuredQuery:{
    from:[{collectionId:'scheduleReminders'}],orderBy:[{field:{fieldPath:'__name__'},direction:'ASCENDING'}],
-   startAt:{...bound(cursor),before:true},endAt:{...bound(today),before:false},limit
+   startAt:{...bound(cursor),before:true},endAt:{...bound(to),before:false},limit
   }});
   const days=result.filter(r=>r.document).map(r=>r.document);
   const notes=days.flatMap(doc=>{
    const d=doc.name.slice(prefix.length),items=decodeFields(doc.fields).notes;
-   if(!doc.name.startsWith(prefix)||!isValidDateKey(d)||d<cursor||d>today||!Array.isArray(items))throw fail('DOMAIN_STORE_UNAVAILABLE');
+   if(!doc.name.startsWith(prefix)||!isValidDateKey(d)||d<cursor||d>to||!Array.isArray(items))throw fail('DOMAIN_STORE_UNAVAILABLE');
    return reminderView(items,actor,manager).map(({sigla,scope,text,at})=>({date:d,sigla,scope,text,at}));
   });
   const last=days.at(-1)?.name.slice(prefix.length);
-  return {date,from,notes,next:days.length===limit&&last<today?shiftDateKey(last,1):null};
+  return {date,from,to,notes,next:days.length===limit&&last<to?shiftDateKey(last,1):null};
  }
  let allowed=false;
  if(own&&actor.emailVerified===true){

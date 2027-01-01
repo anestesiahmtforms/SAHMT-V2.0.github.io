@@ -84,6 +84,14 @@ test('ANE consulta só lembretes permitidos dos últimos três meses',async()=>{
   assert.ok(r.notes.every(n=>n.date===r.from&&!n.uid&&!n.id));
   assert.equal((await run(uid,{...data,cursor:shiftDateKey(r.from,-1)})).status,400);
   assert.equal((await run(uid,{...data,cursor:shiftDateKey(date,1)})).status,400);
+  const future={...data,includeFuture:true};
+  const result=await run(uid,future);
+  const anniversary=(Number(date.slice(0,4))+1)+date.slice(4);
+  assert.equal(result.to,date.endsWith('-02-29')?anniversary.slice(0,-2)+'28':anniversary);
+  const last=await run(uid,{...future,cursor:result.to});
+  assert.deepEqual(last.notes.map(n=>n.scope),expected);
+  assert.ok(last.notes.every(n=>n.date===result.to));
+  assert.equal((await run(uid,{...future,cursor:shiftDateKey(result.to,1)})).status,400);
  }
  disable();
  assert.equal((await run('member',data)).status,403);

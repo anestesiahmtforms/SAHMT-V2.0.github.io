@@ -127,7 +127,7 @@ export function showRecentReminders({uid,signal,date,request=call}){
  const dialog=document.createElement('dialog');
  dialog.id='ane-reminders';
  dialog.setAttribute('aria-labelledby','ane-reminders-title');
- dialog.innerHTML='<h2 id="ane-reminders-title">Meus Lembretes</h2><p role="status">Últimos três meses</p><section aria-label="Lembretes por data"></section><button type="button" hidden>Tentar novamente</button><button type="button" autofocus>Fechar</button>';
+ dialog.innerHTML='<h2 id="ane-reminders-title">Meus Lembretes</h2><p role="status">Últimos três meses e próximos 12 meses</p><section aria-label="Lembretes por data"></section><button type="button" hidden>Tentar novamente</button><button type="button" autofocus>Fechar</button>';
  const status=dialog.querySelector('p'),list=dialog.querySelector('section');
  const [retry,close]=dialog.querySelectorAll('button');
  const dispose=()=>{signal.removeEventListener('abort',dispose);dialog.remove();};
@@ -144,20 +144,20 @@ export function showRecentReminders({uid,signal,date,request=call}){
  }
  async function load(){
   retry.hidden=true;
-  status.textContent='Buscando lembretes dos últimos três meses…';
+  status.textContent='Buscando lembretes dos últimos três meses e dos próximos 12 meses…';
   const notes=[];
-  let cursor,from;
+  let cursor,from,to;
   try{
    do{
-    const page=await request(uid,{action:'recent',date,...(cursor?{cursor}:{})});
+    const page=await request(uid,{action:'recent',date,includeFuture:true,...(cursor?{cursor}:{})});
     if(!dialog.open||signal.aborted)return;
-    if(!page.from||!Array.isArray(page.notes)||page.next&&(page.next<=(cursor||page.from)||page.next>date))throw Error('PAGE');
-    from=page.from;
+    if(!page.from||!page.to||!Array.isArray(page.notes)||page.next&&(page.next<=(cursor||page.from)||page.next>page.to))throw Error('PAGE');
+    from=page.from;to=page.to;
     notes.push(...page.notes);
     cursor=page.next;
    }while(cursor);
    notes.sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
-   const range=format(from)+' a '+format(date);
+   const range=format(from)+' a '+format(to);
    status.textContent=notes.length?range+' · '+notes.length+(notes.length===1?' lembrete':' lembretes'):'Nenhum lembrete de '+range+'.';
    let day;
    list.replaceChildren();
@@ -169,7 +169,7 @@ export function showRecentReminders({uid,signal,date,request=call}){
     list.append(item);
    }
   }catch{
-   status.textContent='Não foi possível consultar os lembretes dos últimos três meses.';
+   status.textContent='Não foi possível consultar os lembretes do período.';
    retry.hidden=false;
   }
  }
