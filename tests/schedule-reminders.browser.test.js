@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {readFileSync} from 'node:fs';
-const code=readFileSync('src/schedule-reminders.js','utf8').replaceAll('export function','function');
+const code=readFileSync('src/schedule-reminders.js','utf8').replaceAll('export ','');
 test('escala diária: cartão, públicos e troca de data',async()=>{
  const browser=await chromium.launch({channel:'msedge'});
  try{
@@ -61,11 +61,16 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   await p.addScriptTag({content:bundle.outputFiles[0].text});
   await p.evaluate(()=>{
    document.querySelector('dialog').close();
+   window.today='2027-01-01';window.alertReads=[];
    window.stopList=Luna.mountLuna({uid:'u',mode:'team',route:'home',active:()=>true,available:()=>true,
-    personal:()=>({items:[]}),openInbox:()=>{},reminderDate:()=> '2027-01-04',
-    readReminders:async date=>({date,notes:[{pending:true},{pending:false}]}),
-    openReminders:(signal,day)=>showRecentReminders({uid:'u',date:'2027-01-01',day,signal,request:async(_,r)=>day?
-     {date:day,notes:[{id:'test',sigla:'AB',scope:'personal',text:'Tarefa',pending:r.action!=='status'}]}:({
+    personal:()=>({items:[]}),openInbox:()=>{},reminderDate:()=>window.today,
+    readReminders:async date=>{window.alertReads.push(date);return {date,notes:date!=='2027-01-01'?[{date,pending:false,scope:'public',sigla:'AB',text:'Hoje'}]:[
+     {date:'2026-05-01',pending:true,id:'test',sigla:'AB',scope:'personal',text:'Tarefa'},
+     {date:'2027-01-04',pending:false,sigla:'CD',scope:'public',text:'Em três dias'},
+     {date,pending:false,sigla:'AB',scope:'personal',text:'Hoje'}
+    ]};},
+    openReminders:(signal,alerts)=>showRecentReminders({uid:'u',date:'2027-01-01',alerts,signal,request:async(_,r)=>alerts?
+     {date:r.date,notes:[{id:'test',sigla:'AB',scope:'personal',text:'Tarefa',pending:r.action!=='status'}]}:({
     from:'2026-10-01',to:r.includeFuture?'2028-01-01':r.date,next:r.cursor?null:'2028-01-01',
     notes:(r.cursor?['Janeiro de 2028']:['Primeiro','Segundo','Dezembro']).map((text,at)=>({date:r.cursor||(at===2?'2026-12-31':r.date),scope:'personal',sigla:'AB',text,at}))
    })})});
@@ -73,10 +78,11 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   const alert=p.locator('[data-luna] #reminder-alert');
   await alert.waitFor();
   assert.match(await alert.textContent(),/04.01.2027/);
-  assert.equal(await alert.locator('span').count(),2);
+  assert.equal(await alert.locator('span').count(),3);
+  assert.match(await alert.textContent(),/Vencidos.*Hoje/);
   await alert.click();
   await p.locator('#ane-reminders article[data-pending=true] button').click();
-  await p.locator('#ane-reminders article[data-pending=false]').waitFor();
+  await p.locator('#ane-reminders article[data-pending=false] button').waitFor();
   await p.locator('#ane-reminders > button:visible').click();
   await p.locator('#ane-reminders').waitFor({state:'detached'});
   await p.locator('[data-luna] #mascot').click();
@@ -86,6 +92,14 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   assert.deepEqual(await p.locator('#ane-reminders article span').allTextContents(),['Janeiro de 2028','Segundo','Primeiro','Dezembro']);
   assert.deepEqual(await p.locator('#ane-reminders h3').allTextContents(),['01/01/2028','01/01/2027','31/12/2026']);
   assert.match(await p.locator('#ane-reminders > p[role=status]').textContent(),/01.10.2026 a 01.01.2028/);
+  await p.locator('#ane-reminders > button:visible').click();
+  await p.locator('#ane-reminders').waitFor({state:'detached'});
+  await p.waitForSelector('body > [data-luna]');
+  assert.deepEqual(await p.evaluate(()=>window.alertReads),['2027-01-01']);
+  await p.evaluate(()=>{window.today='2027-01-02';document.dispatchEvent(new Event('visibilitychange'));});
+  await alert.waitFor();
+  assert.deepEqual(await p.evaluate(()=>window.alertReads),['2027-01-01','2027-01-02']);
+  assert.doesNotMatch(await alert.textContent(),/Vencidos/);
   await p.evaluate(()=>stopList());
   assert.equal(await p.locator('#ane-reminders').count(),0);
   await p.close();

@@ -1,3 +1,4 @@
+import {readReminderAlerts} from '../src/schedule-reminders.js';
 import {localDateKey,shiftDateKey} from '../src/schedule-date.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -7,7 +8,7 @@ import {encodeFields,decodeFields} from '../worker-training/firestore.js';
 
 const date='2027-01-01',origin='https://example.test';
 const managerKey=uid=>createHash('sha256').update(JSON.stringify([uid,uid+'@example.test'])).digest('hex');
-function fixture(){
+function fixture(days){
  let actor,profile,stored,group,disabled=[];
  const env={MODULE_STATION:'FJ',MODULE_PROJECT_ID:'sahmt-escala-fj',MODULE_CUTOVER_ACTIVE:'true',
   MODULE_SERVICE_ACCOUNT_JSON:'{}',ALLOWED_ORIGINS:origin,FJ_REMINDER_MANAGERS:['one','two'].map(managerKey).join(',')};
@@ -31,6 +32,17 @@ function fixture(){
     const q=body.structuredQuery;
     assert.equal(q.from[0].collectionId,'scheduleReminders');
     assert.equal(q.orderBy[0].direction,'ASCENDING');
+    if(days){
+     const overdue=q.orderBy[0].field.fieldPath==='pendingDate';
+     const today=localDateKey();
+     assert.equal(q.endAt.before,overdue);
+     const start=overdue?q.startAt?.values[0].stringValue:q.startAt.values[0].referenceValue.split('/').pop();
+     const end=overdue?q.endAt.values[0].stringValue:q.endAt.values[0].referenceValue.split('/').pop();
+     assert.equal(end,overdue?today:shiftDateKey(today,3));
+     if(!overdue)assert.equal(start,today);
+     return Response.json(days.filter(d=>overdue?d.pendingDate&&(!start||d.date>start)&&d.date<end:
+      d.date>=start&&d.date<=end).slice(0,q.limit).map(d=>({document:doc(name.split(':')[0]+'/scheduleReminders/'+d.date,d)})));
+    }
     assert.equal(q.startAt.before,true);
     assert.equal(q.endAt.before,false);
     const path=q.startAt.values[0].referenceValue;
@@ -38,7 +50,7 @@ function fixture(){
    }
    assert.ok(url.endsWith(':commit'));
    assert.deepEqual(body.writes[0].currentDocument,stored?{updateTime:'v1'}:{exists:false});
-   stored=decodeFields(body.writes[0].update.fields);return Response.json({});
+   stored=decodeFields(body.writes[0].update.fields);assert.equal(stored.pendingDate,stored.notes.some(n=>n.pending)?date:undefined);return Response.json({});
   }});
  return {disable:()=>{disabled=['operacao/escala'];},async run(uid,data,category='EFETIVO'){
    actor={uid,email:uid+'@example.test',emailVerified:true};group=category;
@@ -111,4 +123,39 @@ test('Somente o autor efetivo pode atualizar a situação, sem alterar texto ou 
  assert.equal((await run('resident',{})).notes.length,0);
  assert.equal((await run('other-admin',{})).notes[0].pending,false);
  assert.equal((await run('member',{...change,pending:true})).notes[0].pending,true);
+});
+
+test('Alertas de hoje até D+3 e só pendentes anteriores, inclusive além de três meses',async()=>{
+ const date=localDateKey(),data={date,action:'alerts'};
+ const days=[-400,-2,-1,0,1,2,3,4].map(offset=>{
+  const d=shiftDateKey(date,offset);
+  const notes=['personal','management','public'].flatMap(scope=>[false,true].map(pending=>({
+   scope,pending,uid:'member',sigla:'AB',text:'Teste',id:crypto.randomUUID(),at:1
+  })));
+  return {date:d,pendingDate:d,notes};
+ });
+ const {run}=fixture(days);
+ for(const [uid,scopes] of [['resident',['public']],['member',['personal','public']],['one',['management','public']],['other-admin',['personal','management','public']]]){
+  const r=await run(uid,data);
+  assert.equal(r.status,200);
+  for(const d of days){
+   const notes=r.notes.filter(n=>n.date===d.date);
+   assert.equal(notes.length,d.date>r.through?0:scopes.length*(d.date<date?1:2));
+   assert.ok(notes.every(n=>scopes.includes(n.scope)&&(d.date>=date||n.pending)));
+  }
+ }
+ assert.equal((await run('member',{...data,cursor:date})).status,400);
+ assert.equal((await run('member',{...data,date:shiftDateKey(date,1)})).status,400);
+});
+
+test('Paginação não duplica a janela nem as pendências antigas',async()=>{
+ const date=localDateKey();
+ const days=Array.from({length:20},(_,i)=>{
+  const d=shiftDateKey(date,i-16);
+  return {date:d,pendingDate:d,notes:[{pending:true,scope:'public',sigla:'AB',uid:'member',text:'Teste'}]};
+ });
+ const {run}=fixture(days);
+ const r=await readReminderAlerts('resident',date,(uid,input)=>run(uid,input));
+ assert.equal(r.notes.length,20);
+ assert.equal(new Set(r.notes.map(n=>n.date)).size,20);
 });

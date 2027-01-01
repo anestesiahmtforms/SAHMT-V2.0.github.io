@@ -1,4 +1,4 @@
-import {reminderController,showRecentReminders,readReminderDay} from './schedule-reminders.js';
+import {reminderController,showRecentReminders,readReminderAlerts} from './schedule-reminders.js';
 import './schedule-reminders.css';
 import {imageEndpoint as fhImageEndpoint} from './firebase-config-fh.js';
 import {installParticipationControl} from './participation-control.js';
@@ -5924,9 +5924,9 @@ async function render() {
       stop=mountLuna({uid,mode,route:requestedRoute,active:live,available:enabled,controls:folderSwitches,
         openReminders:deployment.target!=='FB'&&featureEnabledForRoute('schedule',appFeatures)&&folderSwitches.automatic('operacao/escala')&&
           ['admin','scheduleRead','scheduleWrite','eventsRead','eventsWrite','checklistSign'].some(can)?
-          (signal,day)=>{if(live())showRecentReminders({uid,signal,date:localDateKey(),day});}:undefined,
-        reminderDate:()=>shiftDateKey(localDateKey(),3),
-        readReminders:date=>readReminderDay(uid,date),
+          (signal,alerts)=>{if(live())showRecentReminders({uid,signal,date:localDateKey(),alerts});}:undefined,
+        reminderDate:()=>localDateKey(),
+        readReminders:date=>readReminderAlerts(uid,date),
         openInbox:hasInbox?()=>{if(live()&&currentRoute()==='home')navigate('communications');}:undefined,
         activitySession:session.user,activityScope:operationalFolderPolicy()?.revision,
         search:async({documents=false}={})=>{

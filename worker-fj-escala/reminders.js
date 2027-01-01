@@ -21,13 +21,13 @@ export async function scheduleReminders(args){
 }
 async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},stage){
  const {date,action,own,scope,text,id}=body;
- const recent=action==='recent';
- const fields=recent?['date','action','cursor','includeFuture']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id','pending']:
+ const recent=action==='recent',alerts=action==='alerts';
+ const fields=alerts?['date','action','cursor']:recent?['date','action','cursor','includeFuture']:action==='read'?['date','action','own']:action==='save'?['date','action','own','scope','text','id','pending']:
   action==='status'?['date','action','own','id','pending']:
   action==='remove'?['date','action','own','id']:null;
  if(!fields||Object.keys(body).some(k=>!fields.includes(k))||typeof date!=='string'||!isValidDateKey(date)||
     (own!==undefined&&!sigla(own)))invalid();
- const write=!recent&&action!=='read';
+ const write=!alerts&&!recent&&action!=='read';
  if(write&&(!sigla(own)||typeof id!=='string'||!/^[-a-f0-9]{36}$/.test(id)))invalid();
  if((action==='status'||body.pending!==undefined)&&typeof body.pending!=='boolean')invalid();
  if(action==='save'&&(!kinds.includes(scope)||typeof text!=='string'||!text.trim()||text.length>600))invalid();
@@ -42,7 +42,7 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
   return boundedJson(res,method==='runQuery'?12000000:800000);
  }
  const path=root+'/scheduleReminders/'+date,policyPath=root+'/runtimePolicy/folders',contactPath=root+'/contacts/'+own;
- const documents=recent?[policyPath]:[path,policyPath,...(own?[contactPath]:[])];
+ const documents=recent||alerts?[policyPath]:[path,policyPath,...(own?[contactPath]:[])];
  stage('READ');const rows=await post('batchGet',{documents});
  stage('MAP');const docs=new Map(rows.map(r=>[r.found?.name||r.missing,r.found||null]));
  if(!documents.every(k=>docs.has(k)))throw fail('DOMAIN_STORE_UNAVAILABLE');
@@ -50,6 +50,36 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
  stage('POLICY');const policy=data(policyPath);
  if(!admin&&docs.get(policyPath)&&(policy.schemaVersion!==1||!Array.isArray(policy.disabled)||
     policy.disabled.some(k=>k==='operacao'||k==='operacao/escala')))deny();
+ if(alerts){
+  if(date!==localDateKey())invalid();
+  const cursor=body.cursor;
+  if(cursor!==undefined&&(typeof cursor!=='string'||!isValidDateKey(cursor)||cursor>=date))invalid();
+  stage('ALERTS');
+  const prefix=root+'/scheduleReminders/',through=shiftDateKey(date,3),limit=8;
+  // Only unresolved days have pendingDate. A date uniquely identifies a day document.
+  async function range(fieldPath,start,end,before,cap){
+   const bound=(d,before)=>({values:[fieldPath==='__name__'?{referenceValue:prefix+d}:{stringValue:d}],before});
+   const rows=await post('runQuery',{structuredQuery:{
+    from:[{collectionId:'scheduleReminders'}],orderBy:[{field:{fieldPath},direction:'ASCENDING'}],
+    ...(start?{startAt:bound(start,fieldPath==='__name__')}:{}),endAt:bound(end,before),limit:cap
+   }});
+   return rows.filter(r=>r.document).map(r=>r.document);
+  }
+  const [windowDays,overdue]=await Promise.all([
+   cursor?[]:range('__name__',date,through,false,4),
+   range('pendingDate',cursor,date,true,limit)
+  ]);
+  const notes=[];
+  for(const doc of [...windowDays,...overdue]){
+   const d=doc.name.slice(prefix.length),data=decodeFields(doc.fields);
+   if(!doc.name.startsWith(prefix)||!isValidDateKey(d)||!Array.isArray(data.notes)||d>through||
+      (cursor&&d<=cursor)||(d<date&&data.pendingDate!==d))throw fail('DOMAIN_STORE_UNAVAILABLE');
+   for(const note of reminderView(data.notes,actor,manager,admin)){
+    if(d>=date||note.pending)notes.push({...note,date:d});
+   }
+  }
+  return {date,through,notes,next:overdue.length===limit?overdue.at(-1).name.slice(prefix.length):null};
+ }
  if(recent){
   const today=localDateKey();
   if(date!==today)invalid();
@@ -108,7 +138,7 @@ async function execute({actor,profile,sourceHeaders,body,env,service,fetchImpl},
   }else if(notes[index].text!==text.trim()||notes[index].scope!==scope)throw fail('DOMAIN_REMINDER_CHANGED',409);
   if(action==='remove'||action==='status'||index<0){
    const old=docs.get(path);
-   stage('SAVE');await post('commit',{writes:[{update:{name:path,fields:encodeFields({notes})},currentDocument:old?{updateTime:old.updateTime}:{exists:false}}]});
+   stage('SAVE');await post('commit',{writes:[{update:{name:path,fields:encodeFields({notes,...(notes.some(n=>n.pending===true)?{pendingDate:date}:{})})},currentDocument:old?{updateTime:old.updateTime}:{exists:false}}]});
   }
  }
  stage('RESULT');return {date,own:allowed?own:null,notes:reminderView(notes,actor,manager,admin)};

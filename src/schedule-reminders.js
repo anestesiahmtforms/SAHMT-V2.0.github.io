@@ -151,8 +151,20 @@ export function reminderController({uid,email,current,request=call}){
  return {update,attach,reset(){seq++;view=null;day='';card=null;pending=null;grid=null;}};
 }
 
-export function readReminderDay(uid,date){return call(uid,{action:'read',date});}
-export function showRecentReminders({uid,signal,date,day,request=call}){
+export async function readReminderAlerts(uid,date,request=call){
+ const notes=[];
+ let cursor,through;
+ do{
+  const page=await request(uid,{action:'alerts',date,...(cursor?{cursor}:{})});
+  if(page.date!==date||!page.through||!Array.isArray(page.notes)||
+    (page.next&&(page.next>=date||page.next<=(cursor||''))))throw Error('PAGE');
+  through=page.through;
+  notes.push(...page.notes);
+  cursor=page.next;
+ }while(cursor);
+ return {date,through,notes};
+}
+export function showRecentReminders({uid,signal,date,alerts,request=call}){
  if(signal.aborted||document.getElementById('ane-reminders'))return;
  const dialog=document.createElement('dialog');
  dialog.id='ane-reminders';
@@ -174,15 +186,12 @@ export function showRecentReminders({uid,signal,date,day,request=call}){
  }
  async function load(){
   retry.hidden=true;
-  status.textContent=day?'Buscando lembretes de '+format(day)+'…':'Buscando lembretes dos últimos três meses e dos próximos 12 meses…';
+  status.textContent=alerts?'Alertas de hoje':'Buscando lembretes dos últimos três meses e dos próximos 12 meses…';
   const notes=[];
   let cursor,from,to;
   try{
-   if(day){
-    const data=await request(uid,{action:'read',date:day});
-    if(!dialog.open||signal.aborted)return;
-    from=to=day;
-    notes.push(...data.notes.map(note=>({...note,date:day})));
+   if(alerts){
+    notes.push(...alerts.notes);
    }else do{
     const page=await request(uid,{action:'recent',date,includeFuture:true,...(cursor?{cursor}:{})});
     if(!dialog.open||signal.aborted)return;
@@ -192,12 +201,16 @@ export function showRecentReminders({uid,signal,date,day,request=call}){
     cursor=page.next;
    }while(cursor);
    notes.sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
-   const range=day?format(day):format(from)+' a '+format(to);
+   const range=alerts?'Alertas de hoje':format(from)+' a '+format(to);
    status.textContent=notes.length?range+' · '+notes.length+(notes.length===1?' lembrete':' lembretes'):'Nenhum lembrete de '+range+'.';
    let groupDate;
    list.replaceChildren();
    for(const note of notes){
-    if(groupDate!==note.date)add(list,'h3',format(groupDate=note.date));
+    if(groupDate!==note.date){
+     groupDate=note.date;
+     const prefix=!alerts?'':groupDate<date?'Vencido · ':groupDate===date?'Hoje · ':'';
+     add(list,'h3',prefix+format(groupDate));
+    }
     const item=document.createElement('article');
     async function change(button){
      if(button.disabled||!dialog.open||signal.aborted)return;
