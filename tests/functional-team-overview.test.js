@@ -239,11 +239,53 @@ test('FK details reproduce the consolidated ledger and keep occurrence contents 
  assert.doesNotMatch(JSON.stringify(actual),/protected-content|case-one|award-two/);
 });
 
-test('FK only serves requests and clears previous Cloudflare schedules',()=>{
+test('FK cron signs only the four São Paulo slots and exposes no schedule route',async()=>{
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
- assert.match(config,/^crons = \[\]$/m);
- assert.equal(createFunctionalAuthWorker().scheduled,undefined);
- assert.doesNotMatch(source,/SYNC_TEAM_PERFORMANCE|SYNC_CHANGED_SCORES/);
+ const cron='30 3,9,15,21 * * *';
+ assert.ok(config.includes('crons = ["'+cron+'"]'));
+ const env={FK_AUTH_ORIGIN:'https://example.test',APPS_SCRIPT_URL:'https://script.google.com/test',FK_HMAC_SECRET:'x'.repeat(32)};
+ const calls=[];
+ const worker=createFunctionalAuthWorker({fetchImpl:async(url,request)=>{
+  assert.equal(url,env.APPS_SCRIPT_URL);
+  const signed=JSON.parse(request.body);
+  assert.match(signed.signature,/^[a-f0-9]{64}$/);
+  calls.push(JSON.parse(signed.payload));
+  return Response.json({code:'FK_PERFORMANCE_SYNCED'});
+ }});
+ for(const hour of [0,6,12,18]){
+  const slot=Date.UTC(2027,0,1,hour+3,30);
+  await worker.scheduled({cron,scheduledTime:slot+200},env);
+  assert.deepEqual(calls.at(-1),{action:'PUBLISH_FK_SLOT',slot});
+ }
+ const res=await worker.fetch(new Request(env.FK_AUTH_ORIGIN+'/v1/functional/ranking-refresh',{method:'POST',
+  headers:{Origin:env.FK_AUTH_ORIGIN},body:JSON.stringify(calls[0])}),env);
+ assert.equal(res.status,400);
+ assert.equal(calls.length,4);
+ await assert.rejects(worker.scheduled({cron:'* * * * *',scheduledTime:0},env),/CONFIG/);
+});
+test('FK signed slots are bounded and never repeat or publish invalid sources',()=>{
+ const slot=Date.UTC(2027,0,1,3,30);
+ let time=slot+500,attempts=0,locked=false;
+ const data=new Map();
+ const env={Date:class extends Date{static now(){return time}},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>data.get(k),setProperty:(k,v)=>data.set(k,v)})},
+  LockService:{getUserLock:()=>({tryLock:()=>{locked=true;return true;},releaseLock:()=>{locked=false;}})}};
+ vm.runInNewContext(source,env);
+ env.consolidateTeamPerformance_=(confirmed,cutoff)=>{
+  assert.ok(locked&&confirmed);assert.equal(cutoff,time);
+  if(++attempts===2)throw Error('FK_PERFORMANCE_FC_PENDING');
+  return {code:'FK_PERFORMANCE_SYNCED'};
+ };
+ assert.throws(()=>env.fkScheduledPublication_(slot-60000),/INVALID/);
+ assert.throws(()=>env.fkScheduledPublication_(slot-21600000),/INVALID/);
+ for(let i=0;i<4;i++){
+  const t=slot+i*21600000;time=t+500;
+  if(i===1)assert.throws(()=>env.fkScheduledPublication_(t),/FC_PENDING/);
+  else assert.equal(env.fkScheduledPublication_(t).code,'FK_PERFORMANCE_SYNCED');
+  assert.equal(env.fkScheduledPublication_(t).code,'FK_PERFORMANCE_ALREADY_CURRENT');
+  assert.equal(locked,false);
+ }
+ assert.equal(attempts,4);
 });
 
 function performanceFixture({fbOverflow=false,fgRule='FG_DAILY_ACKNOWLEDGEMENT_V3',adjusted=false,indicatorEvents=false,indicatorRounds=false,proofs=false,moreOccurrences=false,allGroups=false,fkSurveys=false,versionedChecklist=false,versionedSchedule=false,pooledOccurrences=false,checklistTimes=false}={}){

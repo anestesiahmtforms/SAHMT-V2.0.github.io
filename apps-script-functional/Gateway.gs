@@ -23,6 +23,8 @@ function doPost(event) {
   try {
     var envelope = JSON.parse((event && event.postData && event.postData.contents) || '{}');
     var payload = verifyEnvelope_(envelope);
+    if (payload.action === 'PUBLISH_FK_SLOT' && Object.keys(payload).length===2)
+      return json_(fkScheduledPublication_(payload.slot));
     if (payload.action === 'READ_ACTIVITY_RANKING') return json_(readActivityRanking_(payload));
     if (payload.action === 'CHECK_TEAM_PERFORMANCE' && Object.keys(payload).length === 2) {
       authorizeFaUser_(payload.faIdToken,true);
@@ -997,7 +999,7 @@ function fkReadScoreDocuments_(project,paths,fieldPaths,token,readTime){
     payload:JSON.stringify({readTime:readTime,documents:paths.slice(i,i+150).map(function(path){return root+path;}),
       mask:{fieldPaths:fieldPaths}})
   });
-  UrlFetchApp.fetchAll(requests).forEach(function(response,index){
+  fkBatchReads_(requests).forEach(function(response,index){
     if(response.getResponseCode()!==200)throw new Error('FK_SCORING_INPUT_UNAVAILABLE');
     var rows=JSON.parse(response.getContentText()),expected=new Set(paths.slice(index*150,index*150+150).map(function(path){return root+path;}));
     if(!Array.isArray(rows)||rows.length!==expected.size)throw new Error('FK_SCORING_INPUT_INVALID');
@@ -1444,7 +1446,7 @@ function fkPerformanceReferences_(team,fbRows,fcRows,fbRevision,headers,readTime
   enqueue(fkSetting_('fcProject'),[...occurrences,...claims],['origin','formId','sequence','categorySequence','uid','createdAt']);
   if(!batches.length)return refs;
   try {
-    var responses=UrlFetchApp.fetchAll(batches.map(function(batch){return batch.request;}));
+    var responses=fkBatchReads_(batches.map(function(batch){return batch.request;}));
     batches.forEach(function(batch,index){
       var response=responses[index];
       if(response.getResponseCode()!==200)return;
@@ -1460,6 +1462,66 @@ function fkPerformanceReferences_(team,fbRows,fcRows,fbRevision,headers,readTime
     });
   }catch{console.warn('FK_PERFORMANCE_REFERENCES_UNAVAILABLE');}
   return refs;
+}
+
+// Count document reads in the existing responses. No extra Firestore requests.
+// This is not a billing counter (index entries and other clients are excluded).
+var fkSlotMeter_=null;
+function fkBatchReads_(requests){
+  var responses=UrlFetchApp.fetchAll(requests);
+  if(fkSlotMeter_)try{
+    requests.forEach(function(request,i){
+      var project=request.url.split('/projects/')[1].split('/')[0];
+      var station=['FA','FB','FC','FE','FG','FJ','FK'].find(function(id){
+        return fkSetting_(id.toLowerCase()+'Project')===project;
+      });
+      if(!station)throw Error('FK_METER_PROJECT');
+      var n=1;
+      if(request.url.endsWith(':batchGet'))n=JSON.parse(request.payload).documents.length;
+      if(request.url.endsWith(':runQuery')){
+        var rows=JSON.parse(responses[i].getContentText());
+        n=Math.max(1,rows.filter(function(row){return !!row.document;}).length);
+      }
+      fkSlotMeter_.reads[station]=(fkSlotMeter_.reads[station]||0)+n;
+    });
+  }catch(_){fkSlotMeter_.partial=true;}
+  return responses;
+}
+
+// Only the signed FK cron calls this. Reuse confirmed snapshots without
+// starting extra source processing jobs. All publication checks still apply.
+function fkScheduledPublication_(slot){
+  var when=new Date(slot),age=Date.now()-slot;
+  if(!Number.isSafeInteger(slot)||slot%60000!==0||when.getUTCMinutes()!==30||
+     ![3,9,15,21].includes(when.getUTCHours())||age<0||age>30*60000)
+    throw Error('FK_SLOT_INVALID');
+  var lock=LockService.getUserLock();
+  if(!lock.tryLock(10000))throw Error('FK_PERFORMANCE_SYNC_BUSY');
+  try{
+    var props=PropertiesService.getScriptProperties();
+    if(Number(props.getProperty('FK_LAST_SCHEDULED_SLOT')||0)>=slot||
+       Number(props.getProperty('FK_PERFORMANCE_UPDATED_AT')||0)>=slot)
+      return {code:'FK_PERFORMANCE_ALREADY_CURRENT'};
+    // Never re-run a large read after an ambiguous timeout or a failed source.
+    props.setProperty('FK_LAST_SCHEDULED_SLOT',String(slot));
+    fkSlotMeter_={slot:slot,reads:{},writes:0,partial:false,code:'FAILED'};
+    var result=consolidateTeamPerformance_(true,Date.now());
+    fkSlotMeter_.code=result.code;
+    return result;
+  }catch(error){
+    fkRecordSyncFailure_(error);
+    throw error;
+  }finally{
+    if(fkSlotMeter_){
+      try{
+        var summary=JSON.stringify(fkSlotMeter_);
+        console.log(summary);
+        props.setProperty('FK_SLOT_USAGE_'+(Math.floor(slot/21600000)%28),summary);
+      }catch(_){}
+      fkSlotMeter_=null;
+    }
+    lock.releaseLock();
+  }
 }
 
 function refreshTeamPerformance_(idToken) {
@@ -1745,7 +1807,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
   var occurrenceAudits=query(sources[1][0],'occurrenceAudit',auditFields,auditQuery);
   var occurrenceReviews=query(sources[1][0],'occurrenceRegistrationReviews',['status','updatedAt'],{limit:15001});
   var occurrenceExceptions=query(sources[1][0],'occurrenceRegistrationExceptions',['reportId','uid','month','updatedAt'],{limit:501});
-  var responses=UrlFetchApp.fetchAll(requests);
+  var responses=fkBatchReads_(requests);
   function read(index) {
     if(index===null)return null;
     if(responses[index].getResponseCode()!==200)throw new Error('FK_PERFORMANCE_SOURCE_UNAVAILABLE');
@@ -1811,7 +1873,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     var previousAudit=auditPage[499],after={before:false,values:[{timestampValue:previousAudit.value.createdAt},
       {referenceValue:'projects/'+sources[1][0]+'/databases/(default)/documents/occurrenceAudit/'+previousAudit.id}]};
     var auditRequest=queryRequest(sources[1][0],'occurrenceAudit',auditFields,Object.assign({},auditQuery,{startAt:after}));
-    var auditResponse=responses.push(UrlFetchApp.fetchAll([auditRequest])[0])-1;
+    var auditResponse=responses.push(fkBatchReads_([auditRequest])[0])-1;
     auditPage=records(auditResponse,501);
     if(auditPage[0]?.id===previousAudit.id)throw Error('FK_MONTHLY_OCCURRENCE_CURSOR_INVALID');
   }
@@ -1894,7 +1956,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
         {fieldFilter:{field:{fieldPath:'creditScopeId'},op:'LESS_THAN',value:{stringValue:'html_\uf8ff'}}}
       ]}}
     });
-    var index=responses.push(UrlFetchApp.fetchAll([fallback])[0])-1;
+    var index=responses.push(fkBatchReads_([fallback])[0])-1;
     fbCredits=records(index,4000);
   }
   var refs=fkPerformanceReferences_(team,ledgers[0].rows,ledgers[1].rows,fbRevision,headers,readTime);
@@ -1921,6 +1983,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     (centralFrom||rules.has('delay-debit'))&&!ledgers[4].rows)throw new Error('FK_SCORING_LEDGER_UNAVAILABLE');
   fkReconcileScoreRows_(ledgers,refs,rules,grades,totals,centralFrom,cutoffMs);
   var scoredPolicy=fkScoredPolicy_(getFkSnapshotAccessToken_(fkSetting_('reader')));
+  if(fkSlotMeter_)fkSlotMeter_.reads.FK=(fkSlotMeter_.reads.FK||0)+1;
   fkAddMonthlyOccurrencePoints_(ledgers[1],monthlyOccurrenceRows,records(occurrenceReviews,15000),totals,joinedAt,Date.parse(readTime),scoredPolicy);
   var credits=fkObligationCredits_(team,ledgers[2].rows,ledgers[0].rows||fbCredits,fbRevision,Date.parse(readTime));
   var detail=fkPerformanceDetails_(team,ledgers,refs,scoredPolicy);
@@ -2037,6 +2100,7 @@ function consolidateTeamPerformance_(confirmed,cutoff) {
     var result=UrlFetchApp.fetch(base(fkSetting_('fkProject'))+':commit',{method:'post',headers:writerHeaders,contentType:'application/json',
       payload:JSON.stringify({writes:batch}),muteHttpExceptions:true});
     if(result.getResponseCode()!==200)throw new Error('FK_PERFORMANCE_WRITE_FAILED');
+    if(fkSlotMeter_)fkSlotMeter_.writes+=batch.length;
     if(batch===publish){
       try{
         var committedAt=Date.parse(JSON.parse(result.getContentText()).commitTime);

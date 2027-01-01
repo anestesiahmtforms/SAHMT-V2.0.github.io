@@ -25,7 +25,21 @@ async function signedEnvelope(payload, secret, now = Date.now(), nonce = crypto.
 }
 
 export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now} = {}) {
-  return Object.freeze({async fetch(request, env) {
+  return Object.freeze({
+  async scheduled(event,env){
+    if(event.cron!=='30 3,9,15,21 * * *'||!Number.isSafeInteger(event.scheduledTime)||
+       !env.APPS_SCRIPT_URL||!(env.FK_HMAC_SECRET?.length>=32))throw Error('FK_SCHEDULE_CONFIG');
+    const slot=Math.floor(event.scheduledTime/60000)*60000;
+    const body=await signedEnvelope({action:'PUBLISH_FK_SLOT',slot},env.FK_HMAC_SECRET,clock());
+    const response=await fetchImpl(env.APPS_SCRIPT_URL,{method:'POST',headers:{'Content-Type':'application/json'},
+      body,redirect:'follow',signal:AbortSignal.timeout(120000)});
+    if(!response.ok)throw Error('FK_SCHEDULE_UNAVAILABLE');
+    const {code}=await response.json();
+    if(!['FK_PERFORMANCE_SYNCED','FK_PERFORMANCE_ALREADY_CURRENT'].includes(code))
+      throw Error(/^FK_[A-Z0-9_]{1,70}$/.test(code)?code:'FK_SCHEDULE_FAILED');
+    console.log(JSON.stringify({slot,code}));
+  },
+  async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
     const headers = cors(origin, env || {});
     const url = new URL(request.url);

@@ -13,6 +13,6 @@ FK authentication now uses the same existing Google identity and UID through Fir
 
 `/v1/functional/team-overview` accepts one selected UID and returns that FK profile only after the Apps Script validates the administrator and the selected member’s active Equipe affiliation.
 
-## On-demand ranking
+## Ranking
 
-Keep the empty cron list in wrangler.toml to remove old triggers. Deploy the matching Apps Script and client together. Opening a ranking group or team performance requests a guarded check. Reading another statement does not start a new consolidation. Verify the previous scheduled triggers are absent after release.
+Deploy the matching Apps Script before the Worker. The signed cron publishes confirmed source data at 00:30, 06:30, 12:30 and 18:30 São Paulo time. A shared lock and one attempt per slot prevent duplicate batches. If source validation fails, the previous publication remains available. Opening a ranking group or team performance requests a guarded check. Reading another statement does not start a new consolidation. Verify only the configured cron is active after release.
