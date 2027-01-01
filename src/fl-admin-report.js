@@ -27,6 +27,12 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
  #fl h3{font-size:15px;margin:0 0 6px}#fl small{display:block;font-size:12px;color:#385568;margin:4px 0}
  #fl .warning{font-weight:700;color:#903213}#fl .ok{color:#006359;font-weight:650}
  #fl progress{width:100%;height:10px;display:block;margin:6px 0;accent-color:#08766d}#fl .high progress{accent-color:#bc4a20}
+ #fl .trend{display:flex;align-items:end;height:72px;gap:4px;margin:10px 0 4px}
+ #fl .trend span{flex:1;display:grid;align-content:end;gap:4px;font-size:11px;text-align:center;color:#36556a}
+ #fl .trend i{display:block;background:#117c71;border-radius:4px 4px 0 0}
+ #fl .trend i.hot{background:#bf4429}#fl .trend i.empty{background:#d9e3ec}
+ #fl details{margin:8px 0;font-size:12px}#fl summary{cursor:pointer;font-weight:700}
+ #fl .source{display:block;color:#075954;border-top:1px solid #dae8e6;padding-top:8px;margin:9px 0 4px}
  </style><h2>ANE · Relatório FL</h2><nav><select aria-label="Período do relatório"><option value="">Última atualização</option></select><button type="button">Atualizar</button></nav><main tabindex="0" aria-live="polite"></main><button type="button">Voltar à ANE</button>`;
  const main=dialog.querySelector('main'),select=dialog.querySelector('select'),refresh=dialog.querySelector('nav button');
  for(let i=0;i<32;i++){const d=stamp(Date.now()-86400000*i);select.add(new Option(d.split('-').reverse().join('/')+' · diário',d));}
@@ -36,14 +42,34 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
   const n=data.rows.filter(r=>r.official).length;
   const high=data.rows.filter(r=>r.level>0).map(r=>r.alias);
   const intro=add(main,'article','');
+  const g=data.google;
+  const dateLabel=d=>d?.split('-').reverse().join('/')||'—';
+  const previous=g?.selected?1:0;
   add(intro,'h3',time(data.at)+' · Brasília');
   add(intro,'div',data.onlyFF?'Apenas os fechamentos de conexões estão disponíveis nesta data.':'Medição geral disponível em '+n+' de 11 instâncias.');
   if(high.length)add(intro,'div','Atenção em '+high.join(', ')+'.','warning');
+  if(g){
+   add(intro,'strong','Firestore · Google Cloud Monitoring','source');
+   if(g.at)add(intro,'small',g.source+' · recebido em '+time(g.at));
+   if(!g.selected&&(!g.at||Date.now()-g.at>90*60000))add(intro,'div','Coleta horária atrasada. Confira a data de cada medição.','warning');
+   const gaps=g.rows.filter(x=>x.failed).map(x=>x.alias);
+   if(gaps.length)add(intro,'div','Falha de coleta em '+gaps.join(', '),'warning');
+   add(intro,'small','A data identifica o início do ciclo no Pacífico. Sem amostra não significa zero. As barras comparam ciclos completos.');
+   const events=add(intro,'details','');
+   add(events,'summary','Histórico de falhas e correções');
+   for(const e of g.events){
+    if(e.errors.length)add(events,'small',time(e.at)+' · Falha em '+e.errors.join(', '));
+    if(e.recovered.length)add(events,'small',time(e.at)+' · Coleta restabelecida em '+e.recovered.join(', '));
+   }
+   if(!g.events.length)add(events,'small','Sem falhas de coleta registradas nesta janela.');
+   add(events,'small','31/12/2026 · V3.494 · Ajustes de foco e cancelamento em FF, FI e FK.');
+   add(events,'small','31/12/2026 · V3.498 · Ajuste de consultas do Funcional.');
+  }
   add(intro,'small','A cota de 50.000 leituras é individual. As amostras do app são parciais e não se somam ao Google. Os horários podem diferir.');
   add(intro,'small','O aviso de proteção indica o nível sugerido na coleta. Consultas agrupadas são pedidos duplicados evitados no app.');
   const links=data.links;
   if(links){
-   add(intro,'strong','Conexões de FA a FK · '+links.date.split('-').reverse().join('/'));
+   add(intro,'strong','Conectividade · '+links.date.split('-').reverse().join('/'),'source');
    for(const source of ['fl','remote']){
     const x=links[source];
     add(intro,'small',x?x.source+' · '+time(x.at)+' · '+(x.total-x.failed.length)+' de '+x.total+' endereços responderam'+(x.failed.length?' · Falhas em '+x.failed.join(', '):''):(source==='fl'?'FL':'CODEX')+' · Teste de rede ainda indisponível');
@@ -55,7 +81,32 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
    const {alias,official:o,partial:p,level}=row;
    const card=add(main,'article','',level>=2?'high':'');
    add(card,'h3',alias+' · '+names[alias.charCodeAt(1)-65]);
+   const trend=g?.rows.find(x=>x.alias===alias);
+   if(trend){
+    add(card,'strong','Firestore · '+(g.selected?'Ciclo selecionado':'Ciclo atual'),'source');
+    if(o){
+     add(card,'div',number(o.reads)+' de 50.000 leituras · '+number(Math.round(o.reads/5)/100)+'%',o.reads>=37500?'warning':'ok');
+     const meter=add(card,'progress','');meter.max=50000;meter.value=o.reads;meter.setAttribute('aria-label','Consumo de '+alias);
+     add(card,'small',number(Math.max(0,50000-o.reads))+' disponíveis · até '+time(o.end));
+     add(card,'small','Gravações '+number(o.writes)+' · Exclusões '+number(o.deletes));
+     if(!g.selected&&row.forecast!=null)add(card,'small','Projeção até a renovação · '+number(row.forecast)+(row.forecast>=50000?' · Risco de bloqueio':''),row.forecast>=50000?'warning':'');
+     if(trend.peak)add(card,'small','Pico em 15 min · '+number(trend.peak.peak)+' leituras a partir de '+time(trend.peak.peakAt));
+    }else add(card,'div',trend.failed?'Consulta indisponível':'Sem medição oficial neste ciclo.');
+    const vals=trend.points,used=vals.filter(Number.isFinite);
+    add(card,'small','Anterior · '+number(vals[previous])+' leituras · Média de '+used.length+' de 7 ciclos · '+number(trend.mean));
+    if(!g.selected&&trend.last?.peakAt)add(card,'small','Pico anterior · '+number(trend.last.peak)+' em 15 min às '+time(trend.last.peakAt));
+    const chart=add(card,'div','','trend'),max=Math.max(...used,1);
+    chart.setAttribute('aria-label','Histórico de leituras de '+alias);
+    const detail=add(card,'details','');add(detail,'summary','Consultar valores diários');
+    for(let i=vals.length-1;i>=0;i--){
+     const v=vals[i],d=g.dates[i],name=dateLabel(d)+' · '+number(v);
+     const col=add(chart,'span','');col.title=name;col.setAttribute('aria-label',name);
+     const bar=add(col,'i','',v==null?'empty':v>=42500?'hot':'');bar.style.height=(v==null?3:Math.max(2,Math.round(52*v/max)))+'px';
+     add(col,'b',d?d.slice(8):'—');add(detail,'small',name);
+    }
+   }
    const link=links?.rows?.[alias];
+   if(trend&&(link||alias==='FF'&&data.ffDaily))add(card,'strong','Cloudflare · Workers','source');
    if(link){
     const metric=link.cloud,prev=links.prior?.[alias]?.cloud;
     add(card,'strong','Conexões · '+links.date.split('-').reverse().join('/'));
@@ -82,14 +133,15 @@ export function openFlReport({shadow,uid,signal,current,back,load=read}){
     else add(card,'small','Sem amostra de conexões do app neste ciclo.');
    }
    if(data.onlyFF)continue;
-   if(alias==='FF'&&data.ffDaily)add(card,'strong','Medição geral de FL');
-   if(o){
+   if(!trend&&alias==='FF'&&data.ffDaily)add(card,'strong','Medição geral de FL');
+   if(!trend&&o){
     add(card,'strong',number(o.reads)+' leituras · '+number(Math.round(o.reads/5)/100)+'%');
     const meter=add(card,'progress','');meter.max=50000;meter.value=o.reads;meter.setAttribute('aria-label','Consumo de '+alias);
     add(card,'div',number(Math.max(0,50000-o.reads))+' disponíveis na medição');
     add(card,'small','Google até '+time(o.end)+' · Gravações '+number(o.writes)+' · Exclusões '+number(o.deletes));
     add(card,'small','Projeção no ritmo observado · '+number(row.forecast)+' leituras',row.forecast>=50000?'warning':'');
-   }else add(card,'div','Sem medição oficial neste ciclo.');
+   }else if(!trend)add(card,'div','Sem medição oficial neste ciclo.');
+   if(trend)add(card,'strong','Amostra do app · '+time(data.sampleAt||data.at),'source');
    if(p){
     add(card,'small','Amostra do app · '+number(p.docs)+' documentos retornados · '+number(p.calls)+' chamadas de serviço');
     add(card,'small','Consultas agrupadas '+number(p.shared)+' · Erros '+number(p.errors)+' · Alertas de cota '+number(p.quota));

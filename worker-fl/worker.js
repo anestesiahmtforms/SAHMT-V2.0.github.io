@@ -3,6 +3,7 @@ import {connections,station,details,network} from './connections.js';
 import {cloudFF,closeFF,dailyFF,officialFF,periods} from './ff-daily.js';
 import {DurableObject} from 'cloudflare:workers';
 import {valid,merge,summary,ids,cycle} from './core.js';
+import {saveSnapshot,history,enrich,isCollector} from './firestore.js';
 const origin='https://anestesiahmtforms.github.io',minute=60000;
 export class AuditBucket extends DurableObject{
  constructor(ctx,env){
@@ -65,7 +66,23 @@ export default {
    try{
     const actor=await createFiActorVerifier({})(req,{FA_PUBLIC_API_KEY:env.FA_PUBLIC_API_KEY,FI_REQUIRE_APP_CHECK:'true'},{participant:true,googleActor:true});
     if(actor.profile.role!=='administrador_app'&&actor.profile.permissions?.admin!==true)return json({},403,cors);
-    const data=await env.AUDIT.get(date?'daily:'+date:'report','json');
+    let data=await env.AUDIT.get(date?'daily:'+date:'report','json');
+    const start=cycle(date?Date.parse(date+'T12:00Z'):Date.now())[0];
+    const days=await history(env.AUDIT,start).catch(()=>[]);
+    if(date&&days[0]){
+     const snap=days[0];
+     const daily=data?.at>=start&&data.at<=snap.end?data:null;
+     data=summary(snap.end-1,[],null);
+     data.sampleAt=daily?.at;
+     for(const row of data.rows){
+      const sample=daily?.rows.find(x=>x.alias===row.alias);
+      if(sample)for(const field of ['partial','peak','days','mean','spike'])row[field]=sample[field];
+      const r=snap.rows[row.alias];
+      if(r?.end===snap.end){row.official=r;row.missing=false;row.forecast=snap.closed?r.reads:null;row.level=r.reads>=50000?3:r.reads>=37500?2:0;}
+     }
+     data.at=snap.end;
+    }
+    if(data&&(!date||days[0]))enrich(data,days,!!date);
     const ff=await dailyFF(env,Date.now(),date).catch(()=>null);
     const links=await details(env,date||ff?.date||periods(Date.now())[0]?.date).catch(()=>null);
     if(data)data.links=links;
@@ -93,7 +110,26 @@ export default {
    }
    return json({},405);
   }
-  if(!env.AUDIT_KEY||req.headers.get('Authorization')!=='Bearer '+env.AUDIT_KEY)return json({},403);
+  const adminKey=env.AUDIT_KEY&&req.headers.get('Authorization')==='Bearer '+env.AUDIT_KEY;
+  if(path==='/google-snapshot'&&req.method==='POST'){
+   const cloud=!adminKey&&await isCollector(req,env);
+   if(!cloud&&!adminKey)return json({},403);
+   if(Number(req.headers.get('content-length')||Infinity)>6000)return json({},413);
+   const now=Date.now(),saved=await saveSnapshot(env.AUDIT,await req.json().catch(()=>null),now,cloud?'Google Apps Script':'Google local');
+   if(!saved)return json({},400);
+   if(!saved.closed&&saved.start===cycle(now)[0]){
+    const old=await env.AUDIT.get('official','json')||{};
+    for(const id of ids){
+     const row=saved.rows[id];
+     if(row&&(!(old[id]?.end>=row.end)))old[id]=row;
+    }
+    await env.AUDIT.put('official',JSON.stringify(old),{expirationTtl:90000});
+    await consolidate(now,env,old);
+   }
+   return json({end:saved.end,errors:saved.errors,empty:saved.empty});
+  }
+  if(!adminKey)return json({},403);
+  if(path==='/google-history'&&req.method==='GET')return json(await history(env.AUDIT,cycle(Date.now())[0]));
   if(req.method==='GET'&&/^\/daily\/\d{4}-\d{2}-\d{2}$/.test(path))return json(await env.AUDIT.get('daily:'+path.slice(7),'json'));
   if(req.method==='GET'&&path==='/report')return json(await env.AUDIT.get('report','json'));
   if(req.method==='POST'&&path==='/official'){
@@ -102,6 +138,11 @@ export default {
     const r=data[a];
     return r===null||r&&r.start===start&&r.end>start&&r.end<=now&&r.end>now-1800000&&Object.keys(r).every(k=>['start','end','reads','writes','deletes','recent'].includes(k)&&(r[k]===null||Number.isSafeInteger(r[k])&&r[k]>=0));
    }))return json({},400);
+   const old=await env.AUDIT.get('official','json');
+   for(const id of ids){
+    const prior=old?.[id];
+    if(prior?.start===start&&prior.reads!=null&&(data[id]?.reads==null||prior.end>=data[id].end))data[id]=prior;
+   }
    await env.AUDIT.put('official',JSON.stringify(data),{expirationTtl:90000});
    return json(await consolidate(now,env,data));
   }
