@@ -94,7 +94,7 @@ test('the FE workerd route keeps records private, protects reports and lists FE 
     assert.equal((await call('vaccination','REPORT',{year:2026})).status,403);
     const report=await call('vaccination','REPORT',{year:2026},'admin');assert.equal(report.status,200);assert.equal(report.result.records.length,1);
     const catalog=await call('vaccination','OBLIGATION_CATALOG',{},'admin');
-    assert.deepEqual(catalog,{status:200,result:{items:[{kind:'SURVEY',id:'vaccination',title:'Meu Histórico Vacinal',cycle:'2026'}]}});
+    assert.deepEqual(catalog,{status:200,result:{items:[{kind:'SURVEY',id:'vaccination',title:'Meu Histórico Vacinal',cycle:new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'America/Sao_Paulo'}).format(new Date())}]}});
     data.set('epidemiologicalCycles/2026',{status:'open'});
     calls.length=0;
     const combined=await mf.dispatchFetch('https://worker.test/v1/institutional-surveys',{
