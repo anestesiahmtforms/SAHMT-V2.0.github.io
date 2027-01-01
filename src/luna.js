@@ -3,6 +3,7 @@ import {pendingOnScreen,mergePending,pendingChange,pendingAttributes,actionable}
 import {situation,exampleSituation,deadlineBand,urgentActivity,urgentWindow} from './ane-situation.js';
 import {topics,issues,extraTips,participantTip} from './luna-topics.js';
 import {letters} from './luna-stream.js';
+import {celebratePerformance} from './luna-performance.js';
 import {injectWeek} from './luna-week.js';
 import {attachSearch,screenLinks} from './ane-search.js';
 import {lunaView} from './luna-view.js';
@@ -109,8 +110,20 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
  let flight;
  const cancelFlight=()=>{flight?.();flight=null;};
- let emotionTimer;
+ let emotionTimer,stopPerformance,lastBand;
+ function syncPerformance(){
+  const score=current?.matches('dialog#fk-detail[open]')&&current.querySelector('[data-fk-activity-score]');
+  if(!score){lastBand=null;if(stopPerformance)resetExpression();return;}
+  const band=score.dataset.tone;
+  if(band==='pending'){if(stopPerformance)resetExpression();return;}
+  if(!['low','medium','high'].includes(band)||band===lastBand||!available()||!panel.hidden)return;
+  lastBand=band;
+  resetExpression();
+  stopPerformance=celebratePerformance(host,current,band,motion.matches);
+  emotionTimer=setTimeout(resetExpression,2700);
+ }
  function resetExpression(){
+  stopPerformance?.();stopPerformance=null;
   clearTimeout(emotionTimer);
   delete mascot.dataset.answer;
   mascot.removeAttribute('aria-description');
@@ -827,10 +840,12 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
   const heading=parent===document.body?'':parent.querySelector('h1,h2,h3,[role=heading],header')?.textContent||'';
   const next=analysis?'gra':topicFor(route,heading);
   if(!blocked&&parent===current&&next===topic&&host.parentElement===parent){
+   syncPerformance();
    if(field&&!field.isConnected){close();scheduleInvitations();}
    return;
   }
   resizeBanner.disconnect();
+  lastBand=null;
   resetExpression();mascot.removeAttribute('data-urgent');mascot.removeAttribute('data-pending');
   shownInvitations.clear();
   lookup?.abort();discovered=[];close();host.remove();current=null;
@@ -841,7 +856,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,se
   parent.append(host);
   if(host.showPopover)host.showPopover();
   position();
-  tone('green');weekly();schedulePersonal();void discover();
+  tone('green');syncPerformance();weekly();schedulePersonal();void discover();
   if(route==='checklist'&&readMaintenance&&available()&&parent===document.body){
    if(!document.hidden&&!checkedMaintenance)void checkMaintenance();
   }

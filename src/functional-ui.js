@@ -495,8 +495,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
   }
 
-  // Both the leaderboard and the final score use this exact calculation.
-  async function readGroupRanking(group,isCurrent,signal,{force=false,final=false}={}){
+  // The leaderboard and the activity percentage share the same group totals.
+  async function readGroupRanking(group,isCurrent,signal,{force=false}={}){
     const viewer=faAuth.currentUser,fkViewer=getFunctionalAuth().currentUser;
     const active=()=>!signal.aborted&&isCurrent()&&viewer===faAuth.currentUser&&fkViewer===getFunctionalAuth()?.currentUser;
     if(!active())throw Error('FK_SESSION_CHANGED');
@@ -509,14 +509,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     }
     // The standard FK endpoint checks for new points and reads current contribution totals.
     const [native,ff]=await Promise.all([
-      readFunctionalActivityRanking({faAuth,uid,group,isCurrent:active,fast:!force&&!final,signal}),
+      readFunctionalActivityRanking({faAuth,uid,group,isCurrent:active,fast:!force,signal}),
       readObligations()
     ]);
     if(!active())throw Error('FK_SESSION_CHANGED');
     return {native,ff};
   }
 
-  function watchFinalActivities(group,retry){
+  function watchActivityPercentage(group,retry){
     if(functionalOnly(selection||uid)){rankedPerformance=null;renderSourceDetail();return;}
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
     let stopped=false,reading,unsubscribe,latest=0;
@@ -532,11 +532,14 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       const controller=new AbortController();
       reading=controller;
       const active=()=>current()&&reading===controller&&!controller.signal.aborted;
-      rankedPerformance={state:'UNREAD'};
-      renderSourceDetail();
+      if(rankedPerformance?.state!=='UNREAD'){
+        const repaint=retry||!!rankedPerformance;
+        rankedPerformance={state:'UNREAD'};
+        if(repaint)renderSourceDetail();
+      }
       try{
         const {native,ff}=await waitWithTimeout(
-          readGroupRanking(group,active,controller.signal,{force,final:true}),30000,'FK_ACTIVITY_TIMEOUT');
+          readGroupRanking(group,active,controller.signal,{force:true}),30000,'FK_ACTIVITY_TIMEOUT',controller.signal);
         if(!active())return;
         if(subjectUid!==uid&&(!administrator||native.canInspectAllActivityScores!==true))throw Error('FK_TEAM_ACCESS_DENIED');
         const data=activityFromRanking(native,group,subjectUid,rankGroup(native,ff,group));
@@ -569,7 +572,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   function watchPerformance(group,retry=false){
-    if(performanceView==='total')return watchFinalActivities(group,retry);
+    if(performanceView==='total')return watchActivityPercentage(group,retry);
     if(group!=='team')return;
     const selected=selection,subjectUid=selected||uid,ticket=resultRequest;
     let confirmed=false,stopped=false,unsubscribe;
@@ -910,8 +913,8 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
     detailDialog.showModal();
     const group=selection?roster.find(member=>member.uid===selection)?.group:activityGroup;
     if(!operationalContentAllowed(sourceFolders.performance))return;
-    if(view==='total'&&['team','substitute'].includes(group))void readEvaluationScore(selection||uid,'performance');
     if(view==='total'&&!selection&&administrator&&!effectiveMember)return;
+    if(view==='total'&&['team','substitute'].includes(group))void readEvaluationScore(selection||uid,'performance');
     watchPerformance(group);
     if(view==='total'||group!=='team')return;
     const ticket=resultRequest;
