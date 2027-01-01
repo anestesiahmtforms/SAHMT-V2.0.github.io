@@ -239,9 +239,9 @@ test('FK details reproduce the consolidated ledger and keep occurrence contents 
  assert.doesNotMatch(JSON.stringify(actual),/protected-content|case-one|award-two/);
 });
 
-test('FK cron signs only the four São Paulo slots and exposes no schedule route',async()=>{
+test('FK cron signs only the three São Paulo slots and exposes no schedule route',async()=>{
  const config=readFileSync(new URL('../worker-functional-auth/wrangler.toml',import.meta.url),'utf8');
- const cron='30 3,9,15,21 * * *';
+ const cron='30 3,15,21 * * *';
  assert.ok(config.includes('crons = ["'+cron+'"]'));
  const env={FK_AUTH_ORIGIN:'https://example.test',APPS_SCRIPT_URL:'https://script.google.com/test',FK_HMAC_SECRET:'x'.repeat(32)};
  const calls=[];
@@ -252,7 +252,7 @@ test('FK cron signs only the four São Paulo slots and exposes no schedule route
   calls.push(JSON.parse(signed.payload));
   return Response.json({code:'FK_PERFORMANCE_SYNCED'});
  }});
- for(const hour of [0,6,12,18]){
+ for(const hour of [0,12,18]){
   const slot=Date.UTC(2027,0,1,hour+3,30);
   await worker.scheduled({cron,scheduledTime:slot+200},env);
   assert.deepEqual(calls.at(-1),{action:'PUBLISH_FK_SLOT',slot});
@@ -260,7 +260,7 @@ test('FK cron signs only the four São Paulo slots and exposes no schedule route
  const res=await worker.fetch(new Request(env.FK_AUTH_ORIGIN+'/v1/functional/ranking-refresh',{method:'POST',
   headers:{Origin:env.FK_AUTH_ORIGIN},body:JSON.stringify(calls[0])}),env);
  assert.equal(res.status,400);
- assert.equal(calls.length,4);
+ assert.equal(calls.length,3);
  await assert.rejects(worker.scheduled({cron:'* * * * *',scheduledTime:0},env),/CONFIG/);
 });
 test('FK signed slots are bounded and never repeat or publish invalid sources',()=>{
@@ -278,9 +278,11 @@ test('FK signed slots are bounded and never repeat or publish invalid sources',(
  };
  assert.throws(()=>env.fkScheduledPublication_(slot-60000),/INVALID/);
  assert.throws(()=>env.fkScheduledPublication_(slot-21600000),/INVALID/);
- for(let i=0;i<4;i++){
+ time=slot+21600000+500;
+ assert.throws(()=>env.fkScheduledPublication_(slot+21600000),/INVALID/);
+ for(const i of [0,2,3,4]){
   const t=slot+i*21600000;time=t+500;
-  if(i===1)assert.throws(()=>env.fkScheduledPublication_(t),/FC_PENDING/);
+  if(i===2)assert.throws(()=>env.fkScheduledPublication_(t),/FC_PENDING/);
   else assert.equal(env.fkScheduledPublication_(t).code,'FK_PERFORMANCE_SYNCED');
   assert.equal(env.fkScheduledPublication_(t).code,'FK_PERFORMANCE_ALREADY_CURRENT');
   assert.equal(locked,false);

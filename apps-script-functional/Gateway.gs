@@ -1493,7 +1493,7 @@ function fkBatchReads_(requests){
 function fkScheduledPublication_(slot){
   var when=new Date(slot),age=Date.now()-slot;
   if(!Number.isSafeInteger(slot)||slot%60000!==0||when.getUTCMinutes()!==30||
-     ![3,9,15,21].includes(when.getUTCHours())||age<0||age>30*60000)
+     ![3,15,21].includes(when.getUTCHours())||age<0||age>30*60000)
     throw Error('FK_SLOT_INVALID');
   var lock=LockService.getUserLock();
   if(!lock.tryLock(10000))throw Error('FK_PERFORMANCE_SYNC_BUSY');

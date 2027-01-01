@@ -27,7 +27,7 @@ async function signedEnvelope(payload, secret, now = Date.now(), nonce = crypto.
 export function createFunctionalAuthWorker({fetchImpl = fetch, clock = Date.now} = {}) {
   return Object.freeze({
   async scheduled(event,env){
-    if(event.cron!=='30 3,9,15,21 * * *'||!Number.isSafeInteger(event.scheduledTime)||
+    if(event.cron!=='30 3,15,21 * * *'||!Number.isSafeInteger(event.scheduledTime)||
        !env.APPS_SCRIPT_URL||!(env.FK_HMAC_SECRET?.length>=32))throw Error('FK_SCHEDULE_CONFIG');
     const slot=Math.floor(event.scheduledTime/60000)*60000;
     const body=await signedEnvelope({action:'PUBLISH_FK_SLOT',slot},env.FK_HMAC_SECRET,clock());

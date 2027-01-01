@@ -15,4 +15,4 @@ FK authentication now uses the same existing Google identity and UID through Fir
 
 ## Ranking
 
-Deploy the matching Apps Script before the Worker. The signed cron publishes confirmed source data at 00:30, 06:30, 12:30 and 18:30 São Paulo time. A shared lock and one attempt per slot prevent duplicate batches. If source validation fails, the previous publication remains available. Opening a ranking group or team performance requests a guarded check. Reading another statement does not start a new consolidation. Verify only the configured cron is active after release.
+Deploy the matching Apps Script before the Worker. The signed cron publishes confirmed source data at 00:30, 12:30 and 18:30 São Paulo time. A shared lock and one attempt per slot prevent duplicate batches. If source validation fails, the previous publication remains available. Opening a ranking group or team performance requests a guarded check. Reading another statement does not start a new consolidation. Verify only the configured cron is active after release.
