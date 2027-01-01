@@ -9,7 +9,7 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
  for(const width of [360,1280]){
   const p=await browser.newPage({viewport:{width,height:740}});
   p.setDefaultTimeout(4500);
-  await p.route('https://test.invalid/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><main class="app-shell app-shell--schedule"><div id="schedule-content"><div class="schedule-siglas-grid"><div class="sigla-item"><button class="sigla-token sigla-button" data-schedule-position-index="0">AB/CD</button></div></div></div><dialog id="schedule-contact-dialog" class="schedule-contact-dialog"><div id="schedule-contact-details"><div class="schedule-event-actions"><button>Relatório mensal</button></div></div></dialog></main>'}));
+  await p.route('https://test.invalid/',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><main class="app-shell app-shell--schedule"><div id="schedule-content"><div class="schedule-siglas-grid"><div class="sigla-item"><button class="sigla-token sigla-button sigla-token--event" style="background:#ffdf80!important" data-schedule-position-index="0">AB/CD</button></div></div></div><dialog id="schedule-contact-dialog" class="schedule-contact-dialog"><div id="schedule-contact-details"><div class="schedule-event-actions"><button>Relatório mensal</button></div></div></dialog></main>'}));
   await p.goto('https://test.invalid/');
   for(const file of ['styles','operations-theme','schedule-reminders'])await p.addStyleTag({path:'src/'+file+'.css'});
   await p.addScriptTag({content:code});
@@ -28,13 +28,22 @@ test('escala diária: cartão, públicos e troca de data',async()=>{
   await p.getByText('Lembretes',{exact:true}).click();
   assert.deepEqual(await p.evaluate(()=>calls),['read']);
   assert.equal(await p.locator('input:checked').inputValue(),'personal');
+  const eventStyle=()=>p.locator('.sigla-token').evaluate(e=>{
+   const s=getComputedStyle(e);
+   return [s.background,s.color,s.border,s.boxShadow,e.offsetWidth,e.offsetHeight];
+  });
+  const before=await eventStyle();
+  assert.match(before[0],/255, 223, 128/);
   await p.locator('textarea').fill('Meu lembrete');
   await p.getByText('Salvar lembrete').click();
   await p.locator('.has-reminder').waitFor();
-  assert.match(await p.locator('.has-reminder').evaluate(e=>getComputedStyle(e).backgroundImage),/20, 116, 206/);
+  assert.deepEqual(await eventStyle(),before);
+  const halo=()=>p.locator('.sigla-token').evaluate(e=>getComputedStyle(e,'::after').boxShadow);
+  assert.match(await halo(),/20, 116, 206/);
   assert.ok(await p.locator('dialog').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
   await p.getByText('Remover',{exact:true}).evaluate(b=>{window.confirm=()=>true;b.click()});
   await p.locator('.has-reminder').waitFor({state:'detached'});
+  assert.equal(await halo(),'none');
   await p.getByLabel('Gestão',{exact:true}).check();
   await p.locator('textarea').fill('Só gestão');
   await p.getByText('Salvar lembrete').click();

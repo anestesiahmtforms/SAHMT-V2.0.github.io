@@ -1,5 +1,5 @@
 const names={personal:'Pessoal',public:'Público',management:'Gestão'};
-const hints={personal:'Só você verá o lembrete e a sigla azul.',public:'Todos os grupos com acesso à escala verão o lembrete e a sigla azul.',management:'Somente Márcio Henrique e Francisco Tadeu verão o lembrete e a sigla azul.'};
+const hints={personal:'Só você verá o lembrete e o halo azul na sigla.',public:'Todos os grupos com acesso à escala verão o lembrete e o halo azul na sigla.',management:'Somente Márcio Henrique e Francisco Tadeu verão o lembrete e o halo azul na sigla.'};
 
 async function call(uid,input){
  const [{auth},{appCheckReady},{sessionEndpoint}]=await Promise.all([import('./firebase-auth.js'),import('./firebase-app.js'),import('./firebase-config-fj.js')]);

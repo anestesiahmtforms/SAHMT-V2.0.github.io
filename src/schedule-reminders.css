@@ -1,14 +1,13 @@
-.app-shell--schedule #schedule-content .schedule-siglas-grid .sigla-item button.sigla-token.sigla-button.has-reminder {
-  background:linear-gradient(150deg,#1474ce,#06489c) !important;
-  border-color:#89d5ff !important;
-  color:#fff !important;
-  box-shadow:inset 0 1px 1px #ffffff75,0 3px 0 #07366e !important;
+.app-shell--schedule #schedule-content button.sigla-token.has-reminder {
+  position:relative;
 }
-#schedule-content .sigla-token.has-reminder > strong,
-#schedule-content .sigla-token.has-reminder > .sigla-token__aliases {
-  color:white !important;
-  background:transparent !important;
-  box-shadow:none !important;
+.app-shell--schedule #schedule-content button.sigla-token.has-reminder::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  pointer-events:none;
+  box-shadow:inset 0 0 0 clamp(2px,.8vmin,3px) #1474ce, inset 0 0 6px 2px #1474ce66;
 }
 #schedule-contact-dialog .schedule-reminders:not([hidden]){
   display:grid;gap:10px;padding:12px;min-width:0;text-align:left;
