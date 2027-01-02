@@ -106,6 +106,11 @@ export function mountOperationalMonth(host,{store,user,current,signal,read=readR
   finally{saving=false;if(valid(n))month.disabled=load.disabled=file.disabled=false;}
  };
  signal.addEventListener('abort',()=>job?.abort(),{once:true});
- month.onchange=load.onclick=refresh;
+ month.onchange=()=>{
+  ++seq;job?.abort();before=preview=loaded=undefined;
+  file.disabled=save.disabled=true;show('');note.textContent='';
+  body.textContent='Clique em Consultar mês para abrir o resultado salvo.';
+ };
+ load.onclick=refresh;
  void refresh();
 }

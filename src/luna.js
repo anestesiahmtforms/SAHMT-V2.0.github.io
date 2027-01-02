@@ -627,7 +627,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
   }
   if(reviewData.operational){
    const line=document.createElement('span');
-   line.textContent='Gestão Operacional · gráfico da escala de '+reviewData.operational+' disponível no Plano de Ações.';
+   line.textContent='Gestão Operacional · consulte o gráfico da escala de '+reviewData.operational+' no Plano de Ações.';
    reviewAlert.append(line);
   }
   reviewAlert.append('Abrir Grupos de Gestão');

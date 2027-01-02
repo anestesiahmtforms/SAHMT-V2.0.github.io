@@ -39,7 +39,7 @@ async function buildMonth(month,token,fetchImpl){
 }
 export async function closeOperationalMonth(event,env,fetchImpl=fetch){
  const time=new Date(event.scheduledTime);
- if(time.getUTCDate()!==1||![3,4].includes(time.getUTCHours()))return;
+ if(time.getUTCDate()!==1||time.getUTCHours()!==3||time.getUTCMinutes()!==17)return;
  const month=previousMonth(time);
  const token=await credential(env,fetchImpl);
  const check=await fetchImpl(report(month)+'?mask.fieldPaths=generatedAt',options(token));

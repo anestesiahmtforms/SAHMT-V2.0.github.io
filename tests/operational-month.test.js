@@ -27,13 +27,17 @@ test('sem autorização de FB não consulta o agregado e fora do dia 1 não lê 
  let calls=0;
  const res=await operationalReport(new Request('https://example.org/?month='+month,{headers:{Authorization:'Bearer test'}}),{FI_CONTROL_ENABLED:'true'},async()=>{calls++;return new Response(null,{status:403});});
  assert.equal(res.status,403);assert.equal(calls,1);
- await closeOperationalMonth({scheduledTime:Date.parse('2027-01-02T03:17Z')},{},()=>calls++);
+ for(const date of ['02T03:17','01T04:17','01T03:16','01T03:18','01T02:17'])
+  await closeOperationalMonth({scheduledTime:Date.parse('2027-01-'+date+'Z')},{},()=>calls++);
+ const {scheduledReminderMonth}=await import('../src/ane-management-reviews.js');
+ assert.equal(scheduledReminderMonth(new Date('2027-01-01T03:16Z')),'');
+ assert.equal(scheduledReminderMonth(new Date('2027-01-01T03:17Z')),month);
  assert.equal(calls,1);
 });
-test('ANE avisa o gestor operacional apenas quando o gráfico já está disponível',async()=>{
+test('ANE avisa o gestor operacional pelo calendário sem consultar o relatório',async()=>{
  let cb,notice;
  const stop=reviewSubscriptions({uid:'manager',year:'2027',allowed:()=>true,current:()=>true,
-  roster:fn=>{cb=fn;return ()=>{};},annual:()=>()=>{},reportMonth:month,monthly:async()=>true,notify:d=>notice=d});
+  roster:fn=>{cb=fn;return ()=>{};},annual:()=>()=>{},reportMonth:month,notify:d=>notice=d});
  cb([{id:'area-gestao-operacional',active:true,managerUids:['manager']}]);
  for(let i=0;i<100&&!notice;i++)await new Promise(resolve=>setTimeout(resolve,30));
  assert.equal(notice.operational,'12/2026');stop();

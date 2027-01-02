@@ -23,22 +23,20 @@ export async function watchManagementReviews({signal,current,allowed,year,notify
  const listen=(ref,receive)=>sdk.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
   if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites)receive(snap);
  },()=>receive(null));
- const reportMonth=previousMonth();
- let ready;
- const monthly=()=>ready??=user.getIdToken().then(async token=>{
-  if(!live()||auth.currentUser!==user)return false;
-  const response=await fetch('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/operational-month?month='+reportMonth,
-    {method:'POST',headers:{Authorization:'Bearer '+token},signal,cache:'no-store',redirect:'error'});
-  return response.ok&&(await response.json()).month===reportMonth;
- }).catch(()=>false);
- const stop=reviewSubscriptions({uid,year,allowed,notify,monthly,reportMonth,current:()=>live()&&auth.currentUser===user,
+ const reportMonth=scheduledReminderMonth();
+ const stop=reviewSubscriptions({uid,year,allowed,notify,reportMonth,current:()=>live()&&auth.currentUser===user,
   empty:()=>noGroups.set(user,Date.now()+300000),
   roster:cb=>listen(assigned,s=>cb(s?.docs.map(d=>({...d.data(),id:d.id})))),
   annual:(id,cb)=>listen(sdk.doc(db,'managementAreas',id,'programYears',year),s=>cb(s?(s.data()||{}):null))});
  signal.addEventListener('abort',stop,{once:true});
 }
 
-export function reviewSubscriptions({uid,year,allowed,current,notify,roster,annual,empty,monthly,reportMonth,half=currentHalf()}){
+export function scheduledReminderMonth(now=new Date()){
+ const cutoff=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1,3,17);
+ return now.getTime()<cutoff?'':previousMonth(now);
+}
+
+export function reviewSubscriptions({uid,year,allowed,current,notify,roster,annual,empty,reportMonth,half=currentHalf()}){
  let stopped=false,revision=0,timer,stopRoster;
  const watched=new Map(),results=new Map();
  let mine=new Set();
@@ -73,11 +71,11 @@ export function reviewSubscriptions({uid,year,allowed,current,notify,roster,annu
     }
    }
    let operational='';
-   if(monthly&&mine.has('area-gestao-operacional')&&allowed('area-gestao-operacional')){
+   if(reportMonth&&mine.has('area-gestao-operacional')&&allowed('area-gestao-operacional')){
     const key='sahmt:operations:'+await digest(uid);
     let seen=acknowledged.get(key);
     try{seen=localStorage.getItem(key)||seen;}catch{}
-    if(seen!==reportMonth&&await monthly()){
+    if(seen!==reportMonth){
      operational=reportMonth.slice(5)+'/'+reportMonth.slice(0,4);
      marks.push([key,reportMonth]);
     }
