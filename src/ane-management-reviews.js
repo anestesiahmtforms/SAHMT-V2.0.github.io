@@ -1,6 +1,7 @@
 import {MANAGEMENT_AREA_SEED as groups} from './management-seed.js';
 
 import {semiannual,currentHalf,opinionField} from './management-program.js';
+import {previousMonth} from './operational-month.js';
 const quality='area-gestao-da-qualidade';
 const noGroups=new WeakMap();
 const acknowledged=new Map();
@@ -22,14 +23,22 @@ export async function watchManagementReviews({signal,current,allowed,year,notify
  const listen=(ref,receive)=>sdk.onSnapshot(ref,{includeMetadataChanges:true},snap=>{
   if(!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites)receive(snap);
  },()=>receive(null));
- const stop=reviewSubscriptions({uid,year,allowed,notify,current:()=>live()&&auth.currentUser===user,
+ const reportMonth=previousMonth();
+ let ready;
+ const monthly=()=>ready??=user.getIdToken().then(async token=>{
+  if(!live()||auth.currentUser!==user)return false;
+  const response=await fetch('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/operational-month?month='+reportMonth,
+    {method:'POST',headers:{Authorization:'Bearer '+token},signal,cache:'no-store',redirect:'error'});
+  return response.ok&&(await response.json()).month===reportMonth;
+ }).catch(()=>false);
+ const stop=reviewSubscriptions({uid,year,allowed,notify,monthly,reportMonth,current:()=>live()&&auth.currentUser===user,
   empty:()=>noGroups.set(user,Date.now()+300000),
   roster:cb=>listen(assigned,s=>cb(s?.docs.map(d=>({...d.data(),id:d.id})))),
   annual:(id,cb)=>listen(sdk.doc(db,'managementAreas',id,'programYears',year),s=>cb(s?(s.data()||{}):null))});
  signal.addEventListener('abort',stop,{once:true});
 }
 
-export function reviewSubscriptions({uid,year,allowed,current,notify,roster,annual,empty,half=currentHalf()}){
+export function reviewSubscriptions({uid,year,allowed,current,notify,roster,annual,empty,monthly,reportMonth,half=currentHalf()}){
  let stopped=false,revision=0,timer,stopRoster;
  const watched=new Map(),results=new Map();
  let mine=new Set();
@@ -63,8 +72,18 @@ export function reviewSubscriptions({uid,year,allowed,current,notify,roster,annu
      }
     }
    }
+   let operational='';
+   if(monthly&&mine.has('area-gestao-operacional')&&allowed('area-gestao-operacional')){
+    const key='sahmt:operations:'+await digest(uid);
+    let seen=acknowledged.get(key);
+    try{seen=localStorage.getItem(key)||seen;}catch{}
+    if(seen!==reportMonth&&await monthly()){
+     operational=reportMonth.slice(5)+'/'+reportMonth.slice(0,4);
+     marks.push([key,reportMonth]);
+    }
+   }
    if(!active()||ticket!==revision)return;
-   notify({year,pending,published,acknowledge(){
+   notify({year,pending,published,operational,acknowledge(){
     if(!active())return;
     for(const [key,stamp] of marks){
      acknowledged.set(key,stamp);

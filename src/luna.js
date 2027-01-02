@@ -589,7 +589,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
    if(job.signal.aborted||!valid()||!available())return;
    const stamp=JSON.stringify([reminderDate?.(),data?.pending]);
    const pending=prefs.reviewStamp===stamp?[]:data?.pending||[];
-   reviewData=pending.length||data?.published.length?{...data,stamp,pending}:null;
+   reviewData=pending.length||data?.published.length||data?.operational?{...data,stamp,pending}:null;
    if(!reviewData){
     reviewAlert.hidden=true;
     if(!panel.hidden&&find('header').textContent===reviewTitle)close();
@@ -623,6 +623,11 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
    const line=document.createElement('span');
    line.toggleAttribute('data-pending',names===pending);
    line.textContent=label+' · '+names.join(' • ');
+   reviewAlert.append(line);
+  }
+  if(reviewData.operational){
+   const line=document.createElement('span');
+   line.textContent='Gestão Operacional · gráfico da escala de '+reviewData.operational+' disponível no Plano de Ações.';
    reviewAlert.append(line);
   }
   reviewAlert.append('Abrir Grupos de Gestão');

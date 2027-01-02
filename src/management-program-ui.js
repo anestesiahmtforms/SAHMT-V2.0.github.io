@@ -180,7 +180,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'maxlength="500"'),write)+
         '<p data-notice role="status"></p>'+
         line(twice()?'Resumo semestral':'Resumo anual',annualProgress(annual,row))+line(twice()?'Ação semestral':'Ação anual',row.title?row.title+' · '+statusOf(row):'Ação ainda não cadastrada')+previousRecord();
-      case 'action':return (!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
+      case 'action':return (area.id==='area-gestao-operacional'&&area.managerUids?.includes(user.uid)?
+        '<details class="mp-month"><summary>Atrasos da Anestesia e gráficos da Enfermagem</summary><div data-monthly></div></details>':'')+(!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
       case 'routine':return line(twice()?'Entrega semestral':'Entrega anual',dateLabel(row.due||due()))+
         (row.actionException||row.indicatorException?line('Acompanhamento trimestral',twice()?(first()?'Março e junho.':'Setembro e dezembro.'):'Março, junho e setembro. Encerramento em dezembro.'):'')+
         line('Reunião conjunta',meetingLabel(area.id,period.year,meeting))+
@@ -231,6 +232,17 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       (!section?'<details class="mp-summary"><summary>'+(twice()?'Resumo semestral':'Resumo anual')+' · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(section==='assessment'?reviewLabel():managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
     attachYearPicker(root.querySelector('.mp-period select[name="year"]'));
+    const monthly=root.querySelector('.mp-month');
+    if(monthly)monthly.addEventListener('toggle',async()=>{
+      if(!monthly.open||monthly.dataset.ready)return;
+      const host=monthly.querySelector('[data-monthly]');
+      monthly.dataset.ready='true';
+      const here=()=>active()&&host.isConnected&&area.managerUids?.includes(user.uid);
+      try{
+        const {mountOperationalMonth}=await import('./operational-month-ui.js');
+        if(here())mountOperationalMonth(host,{store,user,current:here,signal:listeners.signal});
+      }catch{if(here()){delete monthly.dataset.ready;host.textContent='Feche e reabra para tentar novamente.';}}
+    });
   }
   async function load(refresh=false){
     const n=++epoch; message='';

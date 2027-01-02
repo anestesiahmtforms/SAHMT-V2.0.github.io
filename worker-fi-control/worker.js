@@ -1,3 +1,4 @@
+import {operationalReport,closeOperationalMonth} from './operational-month.js';
 import {trainingAlerts} from './training-alerts.js';
 import {publishRanking,frozenRanking} from './frozen-ranking.js';
 import {settleGra} from './gra-due.js';
@@ -263,7 +264,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
  });
  return {async scheduled(event,env){
   if(event.cron==='17 * * * *'&&env.FI_CONTROL_ENABLED==='true'){
-   return settleGra(runtime(env,boundedFetch(fetchImpl)),event.scheduledTime);
+   return Promise.all([settleGra(runtime(env,boundedFetch(fetchImpl)),event.scheduledTime),closeOperationalMonth(event,env,fetchImpl)]);
   }
   const window=monthlyPendingWindow(event.scheduledTime);
   if(!window||env.FI_CONTROL_ENABLED!=='true')return;
@@ -309,6 +310,11 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
   if(url.pathname==='/health'&&request.method==='GET')return json({station:'FI',projectId:FI_PROJECTS.FI,purpose:'ADMINISTRATIVE_CONTROL_AND_AI',controlEnabled:env.FI_CONTROL_ENABLED==='true',quizEnabled:env.FI_QUIZ_ENABLED==='true'||env.FI_CONTROL_ENABLED==='true',aiEnabled:env.FI_AI_ENABLED==='true'&&!!env.OPENAI_API_KEY,monthlyEnabled:false,pilotEnabled:env.FI_PILOT_ENABLED==='true'});
   if(request.headers.get('Origin')!==origin)return json({code:'FI_ORIGIN_DENIED'},403);
   Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type, X-Firebase-AppCheck, X-SAHMT-FB-Authorization, X-SAHMT-FC-Authorization'});
+  if(url.pathname==='/v1/operational-month'){
+   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
+   if(request.method!=='POST')return json({},405);
+   return operationalReport(request,env,fetchImpl);
+  }
   const pilotRoute=url.pathname==='/v1/pilot';
   if((!pilotRoute&&url.pathname!=='/v1/control')||url.search)return json({code:'FI_NOT_FOUND'},404);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Max-Age':'600'}});

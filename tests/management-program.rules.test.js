@@ -184,3 +184,15 @@ test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso a
  await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'managementAreas',id),{managerUids:[]}));
  await assertFails(updateDoc(ref,{opinionS1:'Alterado',...meta('gestor',4)}));
 });
+
+test('Print da Enfermagem é privado do gestor operacional e tem versão',async()=>{
+ const path='managementAreas/area-gestao-operacional/operationalMonths/2026-12';
+ const ref=doc(user('leitor'),path),image='/9j/'+'A'.repeat(128);
+ await assertSucceeds(getDoc(ref));
+ await assertFails(setDoc(ref,{image:'texto',...meta('leitor',1)}));
+ await assertSucceeds(setDoc(ref,{image,...meta('leitor',1)}));
+ await assertFails(updateDoc(ref,{image,...meta('leitor',1)}));
+ await assertFails(getDoc(doc(user('coord'),path)));
+ await assertFails(getDoc(doc(user('gestor'),path)));
+ await assertFails(setDoc(doc(user('equipe'),path),{image,...meta('equipe',2)}));
+});
