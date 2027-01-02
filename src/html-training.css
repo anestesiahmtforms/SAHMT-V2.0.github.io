@@ -229,3 +229,9 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+.html-trainings .ht-document-card button.ht-doc-switch{display:grid;place-items:center;flex:0 0 34px;align-self:center;padding:0;margin:0;width:34px;height:30px;min-height:0;border:0;box-shadow:none;background:transparent}
+.html-trainings .ht-doc-switch span{display:block;width:30px;height:17px;border-radius:14px;background:#9b4348;padding:2px;box-sizing:border-box}
+.html-trainings .ht-doc-switch span::before{content:"";display:block;width:13px;height:13px;border-radius:50%;background:white}
+.html-trainings .ht-doc-switch[aria-checked=true] span{background:#007651}
+.html-trainings .ht-doc-switch[aria-checked=true] span::before{transform:translateX(13px)}

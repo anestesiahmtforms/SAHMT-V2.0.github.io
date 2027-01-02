@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {trainingAccessPath, trainingPathAllowed, parseTrainingFolderAccess} from '../src/html-training-folders.js';
+import {trainingAccessPath, trainingDocumentAllowed, parseTrainingFolderAccess} from '../src/html-training-folders.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {fiError} from './store.js';
 
@@ -43,7 +43,7 @@ export async function buildLibrary(fb, previous) {
   const ids = Object.keys(index.cards).filter(id => {
     if (index.cards[id]?.status !== 'PUBLISHED') return false;
     if (!index.entries[id]) error();
-    return trainingPathAllowed(access, index.entries[id]);
+    return trainingDocumentAllowed(access, index.entries[id],id);
   }).sort();
   if (ids.length > 300) throw fiError('QUIZ_BANK_LIMIT', 409);
   const meta = await fb.getMany(ids.map(id => ['htmlTrainings',id]),fields);

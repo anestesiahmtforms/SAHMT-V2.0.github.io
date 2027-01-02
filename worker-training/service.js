@@ -2,7 +2,7 @@ import {voluntaryParticipant} from '../src/activity-eligibility.js';
 import {clinicalEducation} from './clinical-education.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import { documentGroupsFromAccess, normalizeDocumentAccessEmail } from '../src/document-access.js';
-import {trainingPathAllowed,trainingAccessPath,trainingFolderLevel,validTrainingFolderPath,parseTrainingFolderAccess} from '../src/html-training-folders.js';
+import {trainingDocumentAllowed,manualDocumentId,otherInstitutionalDocuments,trainingPathAllowed,trainingAccessPath,trainingFolderLevel,validTrainingFolderPath,parseTrainingFolderAccess} from '../src/html-training-folders.js';
 import {Buffer} from 'node:buffer';
 import { finalizeRopAudit } from '../src/domain/rop-audit.js';
 import { copy, documentSize, fail, identifier, publication, text, version } from './domain-validation.js';
@@ -77,18 +77,18 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
     return {profile,areaInactive,groups:documentGroupsFromAccess(access,identity.email),
       folderAccess:folderAccess||{version:0,disabled:[]},folderPolicyValid:!!folderAccess,folderIndex};
   }
-  const folderAllowed=(auth,path)=>admin(auth.profile)||!auth.areaInactive&&trainingPathAllowed(auth.folderAccess,path);
+  const folderAllowed=(auth,path,id)=>admin(auth.profile)||!auth.areaInactive&&trainingDocumentAllowed(auth.folderAccess,path,id);
   function requireIndexWhenDisabled(auth){
-    if(!admin(auth.profile)&&(auth.areaInactive||auth.folderAccess.disabled.length)&&!validFolderIndex(auth.folderIndex))fail('FOLDER_INDEX_REQUIRED',409);
+    if(!admin(auth.profile)&&(auth.areaInactive||auth.folderAccess.disabled.length||auth.folderAccess.documentBlocks?.length)&&!validFolderIndex(auth.folderIndex))fail('FOLDER_INDEX_REQUIRED',409);
   }
   function assertIndexedRead(auth,id){
     requireIndexWhenDisabled(auth);
-    if(admin(auth.profile)||!auth.folderAccess.disabled.length)return;
+    if(admin(auth.profile)||!auth.folderAccess.disabled.length&&!auth.folderAccess.documentBlocks?.length)return;
     if(!Object.hasOwn(auth.folderIndex.entries,id))fail('FOLDER_INDEX_REQUIRED',409);
-    if(!trainingPathAllowed(auth.folderAccess,auth.folderIndex.entries[id]))fail('FORBIDDEN',403);
+    if(!trainingDocumentAllowed(auth.folderAccess,auth.folderIndex.entries[id],id))fail('FORBIDDEN',403);
   }
   function canRead(auth, training, uid) {
-    return folderAllowed(auth,trainingAccessPath(training))&&canSeeCard(auth,training,uid);
+    return folderAllowed(auth,trainingAccessPath(training),training.id)&&canSeeCard(auth,training,uid);
   }
   function canSeeCard(auth, training, uid) {
     return manages(auth.profile, training, uid) || training.status === 'PUBLISHED' && auth.groups.includes(training.audienceGroup);
@@ -206,7 +206,7 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
           const rows=await tx.list(C.training,[{field:'status',op:'EQUAL',value:'PUBLISHED'}],1000);
           return {items:rows.filter(t=>t.status==='PUBLISHED').flatMap(t=>{
             const folderPath=trainingAccessPath(t);
-            return trainingPathAllowed(auth.folderAccess,folderPath)
+            return trainingDocumentAllowed(auth.folderAccess,folderPath,t.id)
               ? [{kind:'TRAINING',id:t.id,title:t.title,version:t.version,maxScore:t.maxScore,folderPath}]
               : [];
           })};
@@ -294,6 +294,21 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
           const standard=trainingFolderLevel([],path.slice(0,-1)).folders.some(f=>f.name===path.at(-1));
           if(!visible&&(!standard||restricted&&!auth.groups.includes('RESTRICTED')))fail('FORBIDDEN',403);
         }
+        if(input.documentId!==undefined){
+          const id=identifier(input.documentId),manual=id===manualDocumentId;
+          const index=auth.folderIndex,card=index?.cards?.[id];
+          if(!validFolderIndex(index))fail('FOLDER_INDEX_REQUIRED',409);
+          if(manual?JSON.stringify(path)!==JSON.stringify([otherInstitutionalDocuments]):
+            !card||card.status!=='PUBLISHED'||!canSeeCard(auth,card,identity.uid)||JSON.stringify(index.entries[id])!==JSON.stringify(path))fail('FORBIDDEN',403);
+          const blocks=new Set(auth.folderAccess.documentBlocks),releases=new Set(auth.folderAccess.documentReleases);
+          blocks.delete(id);releases.delete(id);
+          if(!input.enabled)blocks.add(id);
+          else if(!trainingPathAllowed(auth.folderAccess,path))releases.add(id);
+          const folderAccess={...auth.folderAccess,version:auth.folderAccess.version+1,documentBlocks:[...blocks].sort(),documentReleases:[...releases].sort()};
+          documentSize(folderAccess);
+          tx.set('htmlTrainingSettings','folders',{...folderAccess,updatedAt:timestamp,updatedByUid:identity.uid});
+          return {folderAccess};
+        }
         const blockedAncestor=input.enabled&&path.slice(0,-1).some((_,index)=>auth.folderAccess.disabled.includes(JSON.stringify(path.slice(0,index+1))));
         if((!input.enabled||blockedAncestor)&&!validFolderIndex(auth.folderIndex))fail('FOLDER_INDEX_REQUIRED',409);
         const key=JSON.stringify(path),disabled=new Set(auth.folderAccess.disabled);
@@ -306,7 +321,11 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
             for(const sibling of children)if(JSON.stringify(sibling.path)!==JSON.stringify(branch))disabled.add(JSON.stringify(sibling.path));
           }
         }else disabled.add(key);
-        const folderAccess={version:auth.folderAccess.version+1,disabled:[...disabled].sort()};
+        const folderAccess={...auth.folderAccess,version:auth.folderAccess.version+1,disabled:[...disabled].sort()};
+        if(folderAccess.documentReleases)folderAccess.documentReleases=folderAccess.documentReleases.filter(id=>{
+          const target=id===manualDocumentId?[otherInstitutionalDocuments]:auth.folderIndex?.entries?.[id];
+          return target&&!path.every((part,i)=>target[i]===part)&&!trainingPathAllowed(folderAccess,target);
+        });
         documentSize(folderAccess);
         tx.set('htmlTrainingSettings','folders',{...folderAccess,updatedAt:timestamp,updatedByUid:identity.uid});
         return {folderAccess};
@@ -339,11 +358,11 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
         const trainings = [];
         const indexed=validFolderIndex(auth.folderIndex);
         const entries=indexed?Object.entries(auth.folderIndex.entries):[];
-        const enabled=entries.filter(([,path])=>folderAllowed(auth,path));
+        const enabled=entries.filter(([id,path])=>folderAllowed(auth,path,id));
         const inactiveTrainings=entries.flatMap(([id,folderPath])=>{
-          if(folderAllowed(auth,folderPath))return [];
+          if(folderAllowed(auth,folderPath,id))return [];
           const card=Object.hasOwn(auth.folderIndex.cards||{},id)?auth.folderIndex.cards[id]:null;
-          return card&&canSeeCard(auth,card,identity.uid)?[{id,title:card.title,folderPath}]:[];
+          return card&&canSeeCard(auth,card,identity.uid)?[{id,title:card.title,folderPath,...(folderManager?{status:card.status}:{})}]:[];
         });
         const rows=indexed?await getMany(tx,C.training,enabled.map(([id])=>id))
           : await tx.list(C.training,[],1000);
@@ -364,7 +383,7 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
       if(publish&&!folderAllowed(auth,trainingAccessPath(publish.training)))fail('FORBIDDEN',403);
       const training = await tx.get(C.training, trainingId);
 
-      if(training&&!folderAllowed(auth,trainingAccessPath(training)))fail('FORBIDDEN',403);
+      if(training&&!folderAllowed(auth,trainingAccessPath(training),training.id))fail('FORBIDDEN',403);
       if (action === 'PUBLISH') {
         if (!training && !admin(auth.profile) || training && !manages(auth.profile, training, identity.uid)) fail('FORBIDDEN', 403);
         if (publish.training.managerUid === '' && !admin(auth.profile) || input.deferInstitutionalReview === true && !admin(auth.profile)) fail('FORBIDDEN', 403);
@@ -416,7 +435,7 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
         tx.set('htmlTrainingSettings','folderIndex',folderIndex);
         if(training&&auth.folderPolicyValid&&auth.folderAccess.disabled.length&&
           JSON.stringify(trainingAccessPath(training))!==JSON.stringify(trainingAccessPath(metadata))){
-          tx.set('htmlTrainingSettings','folders',{...auth.folderAccess,version:auth.folderAccess.version+1,updatedAt:timestamp,updatedByUid:identity.uid});
+          tx.set('htmlTrainingSettings','folders',{...auth.folderAccess,...(auth.folderAccess.documentReleases?{documentReleases:auth.folderAccess.documentReleases.filter(id=>id!==trainingId)}:{}),version:auth.folderAccess.version+1,updatedAt:timestamp,updatedByUid:identity.uid});
         }
         tx.create(C.sync, id, { id, trainingId, version: nextVersion, status: 'PENDING', source: copy(metadata.source), expectedSourceRevisions: copy(metadata.source.revisions || {}), createdAt: timestamp, createdByUid: identity.uid, attempts: 0 });
         return { training: { ...copy(metadata), canManage: true } };

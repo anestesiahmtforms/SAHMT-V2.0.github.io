@@ -4,7 +4,7 @@ import {QMENTUM_INDICATORS} from '../src/qmentum-catalog.js';
 import {isCurrentMessage} from '../communication/domain.js';
 import {SAHMT_START_ISO} from '../worker-functional/sahmt-performance-period.js';
 import {ownSchedulePositions,validScheduleSigla} from './personal-schedule.js';
-import {trainingAccessPath,trainingPathAllowed} from '../src/html-training-folders.js';
+import {trainingAccessPath,trainingDocumentAllowed} from '../src/html-training-folders.js';
 import {gunzipSync} from 'node:zlib';
 import {Buffer} from 'node:buffer';
 import {catalogCollections,catalogIndexId} from './catalog-index.js';
@@ -92,7 +92,7 @@ export function createFiSourceProvider({stores,indexStore,resolveIdentity,includ
     const restricted=material.audienceGroup==='RESTRICTED'||/DOCUMENTOS? ADMINISTRATIV|ADMINISTRATIVE|ORGANOGRAMA|ORGANOGRAM/.test(normalize(material.category))||/ORGANOGRAMA|ORGANOGRAM/.test(normalize(material.title));
     if(restricted&&(!effective||!(manages||groups.includes('RESTRICTED'))||!(admin(gate)||gate.permissions?.documentsManage===true||faGroups.includes('RESTRICTED'))))continue;
     if(material.id!==entry.id||material.version!==entry.version||material.title!==entry.title){stale=true;continue;}
-    const folderActive=trainingPathAllowed(folders,trainingAccessPath(material));
+    const folderActive=trainingDocumentAllowed(folders,trainingAccessPath(material),material.id);
     rows.push(record('FB','htmlTrainings',material,{kind:'document',audience:restricted?'RESTRICTED':'GENERAL',category:material.category,classificationVerified:true,folderActive,sourceAllowedUids:[actor.uid],text:entry.text,searchText:entry.searchText,url:''}));
    }
    if(stale)coverage.push({source,status:'UNAVAILABLE',detail:'Algumas edições do acervo HTML ainda aguardam atualização no índice.'});

@@ -5,7 +5,7 @@ import './html-training.css';
 import { deployment } from './deployment-context.js';
 import { escapeHtml as h, canManageTraining, isTrainingAdmin, readerDocument } from './html-training-model.js';
 import { mountTrainingAudit } from './html-training-audit.js';
-import {trainingCategories,trainingFolderLevel,trainingPathAllowed,trainingAccessPath,validTrainingFolderPath,parseTrainingFolderAccess,initialTrainingFolderAccess,otherInstitutionalDocuments} from './html-training-folders.js';
+import {trainingDocumentAllowed,manualDocumentId,trainingCategories,trainingFolderLevel,trainingPathAllowed,trainingAccessPath,validTrainingFolderPath,parseTrainingFolderAccess,initialTrainingFolderAccess,otherInstitutionalDocuments} from './html-training-folders.js';
 import {renderTrainingDocumentCard} from './html-training-card.js';
 import {htmlTrainingActivityState,htmlTrainingFolderActivityState,unconfirmedTrainingActivity,loadHtmlTrainingDocument,hydrateHtmlTrainingActivities} from './html-training-activity.js';
 import {mountReadingTracker} from './html-training-reading.js';
@@ -86,22 +86,31 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   const accessAdmin=()=>isTrainingAdmin(profile)&&folderControlAvailable;
   const folderOperator=()=>accessAdmin()||documentManager&&folderControlAvailable;
   const pathAllowed=path=>accessAdmin()||!areaInactive&&!isAreaInactive()&&trainingPathAllowed(folderAccess,path);
-  const contentAllowed=training=>pathAllowed(trainingAccessPath(training));
+  const documentOn=t=>!areaInactive&&!isAreaInactive()&&trainingDocumentAllowed(folderAccess,trainingAccessPath(t),t.id);
+  const contentAllowed=t=>accessAdmin()||documentOn(t);
+  const manualItem={id:manualDocumentId,folderPath:[otherInstitutionalDocuments],title:'Manual de Biossegurança',status:'PUBLISHED'};
+  const branchOpen=path=>folderOperator()||pathAllowed(path)||[...catalog,...(showBiosafetyManual&&!activitySelection?[manualItem]:[])].some(t=>
+    documentOn(t)&&path.every((name,i)=>trainingAccessPath(t)[i]===name));
+  function documentToggle(t){
+    if(!folderOperator()||t.status!=='PUBLISHED'||!folderIndexReady)return '';
+    const on=documentOn(t),label=(on?'Desativar':'Ativar')+' · '+t.title;
+    return button('toggle-document','<span aria-hidden="true"></span>',`class="ht-doc-switch" role="switch" aria-checked="${on}" aria-label="${h(label)}" title="${h(label)}" data-id="${h(t.id)}" data-enabled="${!on}"`);
+  }
   const folderInactive=path=>areaInactive||isAreaInactive()||!trainingPathAllowed(folderAccess,path);
   const folderState=path=>folderInactive(path)?'inactive':'active';
   const manualVisible=()=>showBiosafetyManual&&!activitySelection&&folderPath.length===1&&folderPath[0]===otherInstitutionalDocuments;
-  const manualAllowed=()=>manualVisible()&&(!watchingPolicy||confirmedPolicy!==null)&&(accessAdmin()||!folderInactive(folderPath));
+  const manualAllowed=()=>manualVisible()&&(!watchingPolicy||confirmedPolicy!==null)&&(accessAdmin()||documentOn(manualItem));
   const canCheckProgress=training=>training.status==='PUBLISHED'&&contentAllowed(training)
-    &&!folderInactive(trainingAccessPath(training));
+    &&documentOn(training);
   const titleTint=path=>' data-folder-state="'+folderState(path)+'"';
-  const canSelectActivity=training=>Boolean(activitySelection&&training?.status==='PUBLISHED'&&contentAllowed(training)&&!folderInactive(trainingAccessPath(training)));
+  const canSelectActivity=training=>Boolean(activitySelection&&training?.status==='PUBLISHED'&&contentAllowed(training)&&documentOn(training));
   const navigationAllowed=path=>path[0]!=='Documentos administrativos'||path[1]!=='Acesso restrito'||accessAdmin()||restrictedNavigationAllowed;
   const folderLevel=()=>{
     const level=trainingFolderLevel(folderOperator()?[...catalog,...inactiveTrainings]:catalog.filter(contentAllowed),folderPath,folderOperator()?folderPaths:[]);
-    const folders=level.folders.filter(folder=>navigationAllowed(folder.path)&&(folderOperator()||!folderInactive(folder.path))).map(folder=>({...folder,materials:[]}));
+    const folders=level.folders.filter(folder=>navigationAllowed(folder.path)&&branchOpen(folder.path)).map(folder=>({...folder,materials:[]}));
     const byName=new Map(folders.map(folder=>[folder.name,folder]));
     for(const training of catalog){
-      if(!canCheckProgress(training)&&!(accessAdmin()&&training.status==='PUBLISHED'&&folderInactive(trainingAccessPath(training))))continue;
+      if(!canCheckProgress(training)&&!(accessAdmin()&&training.status==='PUBLISHED'&&!documentOn(training)))continue;
       const path=trainingAccessPath(training);
       if(!navigationAllowed(path)||!folderPath.every((part,i)=>part===path[i]))continue;
       byName.get(path[folderPath.length])?.materials.push(training);
@@ -117,7 +126,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   });
   const folderActivity=folder=>htmlTrainingFolderActivityState(folder.materials.map(t=>{
     const activity=activityFor(t);
-    return activity.color==='unknown'&&folderInactive(trainingAccessPath(t))?{color:'red'}:activity;
+    return activity.color==='unknown'&&!documentOn(t)?{color:'red'}:activity;
   }));
   const folderCaption={red:'Não iniciado',yellow:'Incompleto',green:'Concluído',unknown:'Consultando…'};
   function readTrainingProgress(training,token) {
@@ -231,7 +240,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     return `<header class="ht-head"><div><p class="ht-eyebrow">ACERVO INSTITUCIONAL · FB</p><h2${active?titleTint(trainingAccessPath(active)):''}>${h(active?.title || 'Treinamentos')}</h2><p>Leitura · Avaliação · Sugestão</p></div>${mode!=='denied'?button('back','VOLTAR','class="ht-secondary"'):''}</header>`;
   }
   function catalogue(){
-    const level=folderLevel(),visible=level.trainings.filter(contentAllowed),hasManual=manualVisible()&&manualAllowed();
+    const level=folderLevel(),visible=level.trainings.filter(t=>folderOperator()||contentAllowed(t)),hasManual=manualVisible()&&(folderOperator()||manualAllowed());
     const documentCount=visible.length+Number(hasManual),leaf=level.folders.length===0&&documentCount>0;
     const folderButton=(path,label,extra='')=>
       button('folder',label,'data-folder="'+h(JSON.stringify(path))+'" data-folder-enabled="'+!folderInactive(path)+'"'+titleTint(path)+' '+extra);
@@ -244,11 +253,11 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
        return `<div class="ht-navigation-card">${entry}${trainingFolderToggle(folder.path)}</div>`;
     }).join('');
     const documents=visible.map(t=>contentAllowed(t)
-      ?renderTrainingDocumentCard(t,{compact:leaf,canManage:canManageTraining(t,user,profile),activity:activityFor(t),folderState:folderState(trainingAccessPath(t))})
-      :renderTrainingDocumentCard(t,{compact:leaf,inactive:true})).join('');
+      ?renderTrainingDocumentCard(t,{compact:leaf,canManage:canManageTraining(t,user,profile),activity:activityFor(t),folderState:documentOn(t)?'active':'inactive',toggle:documentToggle(t)})
+      :renderTrainingDocumentCard(t,{compact:leaf,inactive:true,toggle:documentToggle(t)})).join('');
     const manual=hasManual?`<article class="ht-card ht-document-card"><h3>${button('open-biosafety-manual',
       '<span class="ht-document-face"><span class="ht-document-title">MANUAL DE BIOSSEGURANÇA - HMT</span></span>',
-      'class="ht-document-folder" '+(manualAllowed()?'data-folder-state="active"':'data-folder-state="inactive" disabled data-locked="true"'))}</h3></article>`:'';
+      'class="ht-document-folder" '+(manualAllowed()?'data-folder-state="active"':'data-folder-state="inactive" disabled data-locked="true"'))}</h3>${documentToggle(manualItem)}</article>`:'';
     const count=level.folders.length+documentCount;
     const grid=count?`<div class="ht-browser-grid ht-folders${!folderPath.length?' ht-root-folders':''}${documentCount?' ht-catalog':''}${leaf?' ht-compact-documents':''}" style="--ht-grid-rows:${Math.ceil(count/2)};--ht-document-count:${Math.max(1,documentCount)};--ht-document-rows:${Math.max(1,Math.ceil(documentCount/2))}" role="group" aria-label="Pastas e documentos">${folders}${manual}${documents}</div>`:'<div class="ht-empty"><h3>Nenhum documento disponível nesta pasta</h3><p>Somente os materiais autorizados para seu perfil aparecem aqui.</p></div>';
     const preparation=accessAdmin()&&!folderIndexReady
@@ -361,10 +370,11 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     areaInactive=res.areaInactive===true&&!accessAdmin();
     restrictedNavigationAllowed=res.restrictedNavigationAllowed===true;
     if(!navigationAllowed(folderPath))folderPath=folderPath.slice(0,1);
-    while(!accessAdmin()&&folderPath.length&&folderInactive(folderPath))folderPath=folderPath.slice(0,-1);
+
     folderPaths=res.folderPaths||[];folderIndexReady=res.folderIndexReady!==false;
     catalog=(res.trainings||[]).filter(contentAllowed);
-    inactiveTrainings=accessAdmin()?(res.inactiveTrainings||[]):[];
+    inactiveTrainings=folderOperator()?(res.inactiveTrainings||[]):[];
+    while(folderPath.length&&!branchOpen(folderPath))folderPath=folderPath.slice(0,-1);
     if(requestedTraining){
       const id=requestedTraining;
       requestedTraining='';
@@ -372,7 +382,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
       const inactive=inactiveTrainings.find(training=>training.id===id);
       if(inactive){
         folderPath=trainingAccessPath(inactive);
-        while(!accessAdmin()&&folderPath.length&&folderInactive(folderPath))folderPath=folderPath.slice(0,-1);
+        while(folderPath.length&&!branchOpen(folderPath))folderPath=folderPath.slice(0,-1);
       }else error='O treinamento indicado está indisponível para esta conta.';
       onActivityExit();
     }
@@ -386,7 +396,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
       return;
     }
     if(confirmedPolicy?.version===next.version&&JSON.stringify(confirmedPolicy.disabled)===JSON.stringify(next.disabled))return;
-    confirmedPolicy={version:next.version,disabled:[...next.disabled]};
+    confirmedPolicy={...next,disabled:[...next.disabled]};
     folderAccess=confirmedPolicy;
     operationId++;busy=false;
     void perform(loadCatalog);
@@ -440,6 +450,14 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
         if(!accessAdmin())return;
         await call('BUILD_FOLDER_INDEX');await loadCatalog();return;
       }
+      if(action==='toggle-document'){
+        if(!folderOperator())return;
+        const item=[...catalog,...inactiveTrainings,manualItem].find(t=>t.id===b.dataset.id);
+        if(!item||item.status!=='PUBLISHED')return;
+        const result=await call('SET_FOLDER_ACCESS',{path:trainingAccessPath(item),documentId:item.id,enabled:b.dataset.enabled==='true',expectedVersion:folderAccess.version});
+        if(!watchingPolicy){folderAccess=result.folderAccess;await loadCatalog();}
+        return;
+      }
       if(action==='toggle-folder'){
         if(!folderOperator())return;
         const path=JSON.parse(b.dataset.folder),enabled=b.dataset.enabled==='true';
@@ -448,7 +466,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
         return;
       }
 
-      if(action==='folder'){const path=JSON.parse(b.dataset.folder);if(!Array.isArray(path)||(path.length&&!validTrainingFolderPath(path))||!navigationAllowed(path)||path.length&&!pathAllowed(path))return;folderPath=path;render();refreshVisibleActivities();return;}
+      if(action==='folder'){const path=JSON.parse(b.dataset.folder);if(!Array.isArray(path)||(path.length&&!validTrainingFolderPath(path))||!navigationAllowed(path)||path.length&&!branchOpen(path))return;folderPath=path;render();refreshVisibleActivities();return;}
       if(action==='open-biosafety-manual'&&mode==='catalog'&&manualAllowed()){
         const token=revision;
         const {mountBiosafetyManual}=await loadBiosafetyManual();

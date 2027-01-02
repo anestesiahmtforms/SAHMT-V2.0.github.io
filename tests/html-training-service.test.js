@@ -825,3 +825,26 @@ test('Somente gestor ativo de Documentos e admin controlam pastas acessíveis',a
  store.seed('managementAreas',area,{active:true,managerUids:[]});
  await assert.rejects(toggle('manager',false,2),e=>e.code==='FORBIDDEN');
 });
+
+test('Liberação individual respeita pasta fechada, público, versão e preserva os demais treinamentos',async()=>{
+ const {exec,store}=await setup();
+ const other=publication();other.trainingId='rop-two';
+ await exec('PUBLISH',other,'admin');
+ store.seed('managementAreas','area-gestao-de-documentos',{active:true,managerUids:['manager']});
+ const path=['ROPs','Recovery'];
+ const change=(enabled,expectedVersion,uid='manager')=>exec('SET_FOLDER_ACCESS',{documentId:'rop-one',path,enabled,expectedVersion},uid);
+ await exec('SET_FOLDER_ACCESS',{path:['ROPs'],enabled:false,expectedVersion:0},'admin');
+ await assert.rejects(change(true,1,'other'),e=>e.code==='FORBIDDEN');
+ await change(true,1);
+ await assert.rejects(change(false,1),e=>e.code==='VERSION_CONFLICT');
+ assert.deepEqual((await exec('LIST',{})).trainings.map(t=>t.id),['rop-one']);
+ assert.equal((await exec('OPEN',{trainingId:'rop-one'})).training.id,'rop-one');
+ await assert.rejects(exec('CONTENT',{trainingId:'rop-two'}),e=>e.code==='FORBIDDEN');
+ await change(false,2,'admin');
+ await assert.rejects(exec('OPEN',{trainingId:'rop-one'}),e=>e.code==='FORBIDDEN');
+ await exec('SET_FOLDER_ACCESS',{path:['ROPs'],enabled:true,expectedVersion:3},'admin');
+ assert.deepEqual((await exec('LIST',{})).trainings.map(t=>t.id),['rop-two']);
+ await change(true,4);
+ assert.equal((await exec('LIST',{})).trainings.length,2);
+ assert.equal((await store.get('scores','legacy')).points,77);
+});

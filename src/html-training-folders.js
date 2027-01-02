@@ -8,6 +8,11 @@ export function trainingPathAllowed(access,path){
  const disabled=Array.isArray(access?.disabled)?access.disabled:[];
  return !path.some((_,index)=>disabled.includes(JSON.stringify(path.slice(0,index+1))));
 }
+export const manualDocumentId='manual-biosafety-hmt';
+export function trainingDocumentAllowed(access,path,id){
+ if(access?.documentBlocks?.includes(id))return false;
+ return trainingPathAllowed(access,path)||!!id&&!!access?.documentReleases?.includes(id);
+}
 export function parseTrainingFolderAccess(value){
  if(!value||!Number.isSafeInteger(value.version)||value.version<0||!Array.isArray(value.disabled))return null;
  for(const key of value.disabled){
@@ -17,7 +22,13 @@ export function parseTrainingFolderAccess(value){
    if(!validTrainingFolderPath(path)||JSON.stringify(trainingAccessPath({folderPath:path}))!==key)return null;
   }catch{return null;}
  }
- return {version:value.version,disabled:[...value.disabled]};
+ const result={version:value.version,disabled:[...value.disabled]};
+ for(const field of ['documentBlocks','documentReleases']){
+  if(value[field]===undefined)continue;
+  if(!Array.isArray(value[field])||value[field].some(id=>typeof id!=='string'||!/^[-A-Za-z0-9_.@+:%]{1,160}$/.test(id)))return null;
+  result[field]=[...value[field]];
+ }
+ return result;
 }
 const controlledCategories=['Protocolos','Diretrizes','ROPs','Documentos administrativos'];
 export const otherInstitutionalDocuments='Outros Documentos Institucionais';

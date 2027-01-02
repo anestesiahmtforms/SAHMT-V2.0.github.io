@@ -1,6 +1,6 @@
 import {validateManualRecord} from '../src/biosafety-manual-policy.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
-import {initialTrainingFolderAccess,otherInstitutionalDocuments,parseTrainingFolderAccess,trainingPathAllowed} from '../src/html-training-folders.js';
+import {initialTrainingFolderAccess,otherInstitutionalDocuments,parseTrainingFolderAccess,trainingDocumentAllowed,manualDocumentId} from '../src/html-training-folders.js';
 const fail=(code,status=400)=>{throw Object.assign(Error(code),{code,status});};
 const email=value=>String(value||'').trim().toLowerCase();
 export function createBiosafetyManualService({store}={}){
@@ -17,7 +17,7 @@ export function createBiosafetyManualService({store}={}){
     if(!folders)fail('MANUAL_FOLDER_POLICY_UNAVAILABLE',503);
     try{if(area!==null)assertFolderReadable(area,'gestao/area-gestao-de-documentos');}
     catch(error){if(error.code==='FOLDER_DISABLED')fail('MANUAL_FOLDER_DISABLED',403);fail('MANUAL_FOLDER_POLICY_UNAVAILABLE',503);}
-    if(!trainingPathAllowed(folders,[otherInstitutionalDocuments]))fail('MANUAL_FOLDER_DISABLED',403);
+    if(!trainingDocumentAllowed(folders,[otherInstitutionalDocuments],manualDocumentId))fail('MANUAL_FOLDER_DISABLED',403);
    }
    const raw=await tx.get('institutionalBiosafetyManuals','hmt');if(!raw)fail('MANUAL_NOT_FOUND',404);
    let record;try{record=await validateManualRecord(raw);}catch{fail('MANUAL_UNAVAILABLE',503);}
