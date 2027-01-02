@@ -15,7 +15,7 @@ before(async()=>{
   await env.withSecurityRulesDisabled(async ctx=>{
     const db=ctx.firestore();
     await setDoc(doc(db,'evaluationRuntime/independentFbCutover'),{status:'ACTIVE',release:'fb-independent-20261022-v1'});
-    for(const [uid,role,permissions] of [['gestor','gestor',{}],['equipe','gestor',{}],['leitor','gestor',{managementRead:true}],['coord','coordenador',{managementManage:true}]]){
+    for(const [uid,role,permissions] of [['admin','administrador_app',{}],['gestor','gestor',{}],['equipe','gestor',{}],['leitor','gestor',{managementRead:true}],['coord','coordenador',{managementManage:true}]]){
       await setDoc(doc(db,'users',uid),{uid,role,permissions:{managementRead:true,managementModuleEnabled:true,...permissions},active:true,access:true});
     }
     for(const area of [id,finance])await setDoc(doc(db,'managementAreas',area),{active:true,managerUids:area===id?['gestor']:[],memberUids:['equipe']});
@@ -210,4 +210,15 @@ test('Semestre operacional limita a escrita ao gestor e preserva o print privado
  await assertFails(getDoc(doc(user('gestor'),p.replace('operationalSemesters/2026-S2','operationalMonths/2026-12'))));
  await assertFails(updateDoc(doc(user('gestor'),p),{opinion:'x',...meta('gestor',2)}));
  await assertFails(getDoc(doc(user('coord'),p)));
+});
+
+test('Finalidades da gestão só permitem texto pelo administrador, sem alteração de vínculos',async()=>{
+ const p='managementAreas/area-gestao-operacional',ref=doc(user('admin'),p);
+ const data=(uid,version,n)=>({description:'A'.repeat(n),version,updatedByUid:uid,updatedAt:serverTimestamp()});
+ for(const uid of ['gestor','leitor','coord'])await assertFails(updateDoc(doc(user(uid),p),data(uid,1,100)));
+ await assertSucceeds(updateDoc(ref,data('admin',1,20000)));
+ await assertFails(updateDoc(ref,data('admin',2,20001)));
+ await assertFails(updateDoc(ref,data('admin',1,200)));
+ await assertFails(updateDoc(ref,{...data('admin',2,200),managerUids:[]}));
+ assert.equal((await getDoc(ref)).data().description.length,20000);
 });

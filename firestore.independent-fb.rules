@@ -594,6 +594,15 @@ service cloud.firestore {
           ((area.memberUids is list && area.memberUids.hasAny([request.auth.uid])) ||
            (area.managerUids is list && area.managerUids.hasAny([request.auth.uid]))));
       }
+      function validPurposeEdit() {
+        let d=request.resource.data;
+        return isAdmin() && resource.data.active==true && managementFolderOpen_(areaId) &&
+          d.diff(resource.data).affectedKeys().hasOnly(['description','version','updatedByUid','updatedAt']) &&
+          d.description is string && d.description.size()>0 && d.description.size()<=20000 &&
+          d.version is int && d.version==resource.data.get('version',0)+1 &&
+          d.updatedByUid==request.auth.uid && d.updatedAt==request.time;
+      }
+      allow update: if fbDomainOpen_(true) && validPurposeEdit();
       function validManagementAssignmentUpdate(areaId) {
         let currentVersion = resource.data.get('version', 0);
         return request.resource.data.keys().hasAll(['id', 'managerUids', 'memberUids', 'version', 'updatedByUid', 'updatedAt']) &&

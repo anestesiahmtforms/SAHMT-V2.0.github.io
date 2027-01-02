@@ -33,7 +33,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
        {title:'Plano anterior',result:'Registro antigo',status:'Concluída',num:0,den:1,measuredFor:'Taxa'});
      const store={read:async path=>{window.paths.push(path);return data.get(path)||{};},save:async(path,old,changes)=>{
        if(window.refuseSave)throw Object.assign(Error('denied'),{code:'permission-denied'});
-       data.set(path,{...old,...changes});
+       data.set(path,{...old,...changes});return data.get(path);
      },hasActivities:async()=>{window.scans++;return false;},loadAreas:async()=>{},refresh(){}};
      window.openGroup=i=>{
        window.paths=[];
@@ -91,6 +91,15 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
        if(section==='routine'&&await page.locator('.mp-activities').count()){
          assert.equal(await page.locator('.mp-activities h3').innerText(),'ATIVIDADES');
          assert.equal(await page.locator('.mp-activities [data-program=legacy]').textContent(),'DOCUMENTOS E TREINAMENTOS');
+       }
+       if(section==='identity'&&i===2){
+         const field=page.getByLabel('Finalidades da gestão');
+         assert.match(await field.inputValue(),/8\. Realizar anualmente/);
+         const value='A'.repeat(20000);
+         await field.fill(value);
+         await page.locator('[data-edit="purpose"] button.primary-button').click();
+         await page.getByText('Salvo.',{exact:true}).waitFor();
+         assert.equal(await field.inputValue(),value);
        }
        if(section==='annual'){
          const field=page.getByLabel('Prioridade do ano'),save=page.locator('[data-edit="annual"] button.primary-button');

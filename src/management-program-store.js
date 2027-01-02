@@ -67,7 +67,8 @@ export function createProgramStore(uid,current,assigned=[]) {
         cache.delete(path);
         throw Error('Outra pessoa atualizou esta ficha. Use Atualizar antes de salvar.');
       }
-      const next={...update,version:(existing.version||0)+1,updatedBy:uid,updatedAt:serverTimestamp()};
+      const actor=path.split('/').length===2&&path.startsWith('managementAreas/')?'updatedByUid':'updatedBy';
+      const next={...update,version:(existing.version||0)+1,[actor]:uid,updatedAt:serverTimestamp()};
       if(update.status==='Concluída'&&existing.status!=='Concluída'){
         next.completedBy=uid;
         next.completedAt=serverTimestamp();

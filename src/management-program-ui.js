@@ -174,7 +174,9 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   function body(){
     const write=access().write,coord=access().coord;
     switch(section){
-      case 'identity':return line('Finalidade',area.description||theme[0])+line('Gestor',managers(area,user))+line('Integrantes',(area.memberUids||[]).map(id=>personName(area,id,user)||'Integrante vinculado').join(', ')||'Sem integrantes vinculados')+
+      case 'identity':return (can('admin')?
+        form('purpose',memo('description','Finalidades da gestão',area.description||theme[0],'rows="14" data-limit="20000" required'),true):
+        '<h4>Finalidades da gestão</h4><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(area.description||theme[0])+'</p>')+line('Gestor',managers(area,user))+line('Integrantes',(area.memberUids||[]).map(id=>personName(area,id,user)||'Integrante vinculado').join(', ')||'Sem integrantes vinculados')+
         (can('managementManage')&&can('usersManage')?button('managers','Cadastrar gestores')+button('members','Editar integrantes'):
         can('managementManage')?'<details><summary>Editar vínculos da área</summary>'+form('assign',memo('managerUids','UIDs dos gestores',(area.managerUids||[]).join('\n'))+memo('memberUids','UIDs dos integrantes',(area.memberUids||[]).join('\n')),true)+'</details>':'');
       case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'rows="8" data-limit="20000"'),write)+
@@ -232,7 +234,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       (!section?'<details class="mp-summary"><summary>'+(twice()?'Resumo semestral':'Resumo anual')+' · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(section==='assessment'?reviewLabel():managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
     attachYearPicker(root.querySelector('.mp-period select[name="year"]'));
-    const priority=root.querySelector('textarea[name="priority"]');
+    const priority=root.querySelector('textarea[data-limit]');
     if(priority)bindPriorityCount(priority);
     const monthly=root.querySelector('.mp-month');
     if(monthly)monthly.addEventListener('toggle',async()=>{
@@ -298,6 +300,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     return !!field&&field.value!==field.defaultValue;
   }
   function mayLeavePriority(){
+    const purpose=root.querySelector('[data-edit="purpose"] textarea');
+    if(purpose&&purpose.value!==purpose.defaultValue)return window.confirm('Descartar as alterações das finalidades da gestão?');
     const opinion=section==='assessment'?root.querySelector('textarea[name="opinion"]'):root.querySelector('[data-semester] textarea');
     if(opinion&&opinion.value!==opinion.defaultValue)return window.confirm('Descartar as alterações do parecer?');
     return !priorityChanged()||window.confirm('A prioridade de '+period.year+' tem alterações não salvas. Descartar essas alterações?');
@@ -368,7 +372,11 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     for(const key of Object.keys(values))values[key]=values[key].trim();
     const kind=formEl.dataset.edit;let path=delivery(),before=row,changes=values;
     try{
-      if(kind==='action'){
+      if(kind==='purpose'){
+        if(section!=='identity'||!can('admin'))throw Error('Edição restrita ao administrador.');
+        if(!values.description||values.description.length>20000)throw Error('Informe as finalidades em até 20.000 caracteres.');
+        path='managementAreas/'+area.id;before=area;changes={description:values.description};
+      }else if(kind==='action'){
         if(twice()&&(values.due>due()||!first()&&values.due<period.year+'-07-01'))throw Error('Escolha um prazo dentro do semestre selecionado.');
         if(!values.title||!values.owner||!inYear(values.due,period.year)||(values.status==='Concluída'&&!values.result))throw Error('Confira a ação, o responsável, o prazo e o resultado da conclusão.');
         changes={...values,evidence:safeLink(values.evidence),share:values.share==='on'&&!publicRestricted(area.id)};
@@ -402,7 +410,9 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         path=agenda();before=meeting;
       }else if(kind==='minutes'&&(!inYear(values.minuteDate,period.year)||!values.minuteDecision||!values.minuteOwner))throw Error('Informe data, decisão e responsável pela ata.');
       busy=true;formEl.querySelector('fieldset').disabled=true;
-      if(kind==='assign')Object.assign(area,await saveAssignments(values));else await store.save(path,before,changes);
+      if(kind==='assign')Object.assign(area,await saveAssignments(values));
+      else if(kind==='purpose')Object.assign(area,await store.save(path,before,changes));
+      else await store.save(path,before,changes);
       if(valid(n)){
         await load();
         if(active()&&root.querySelector('[data-notice]'))root.querySelector('[data-notice]').textContent=
