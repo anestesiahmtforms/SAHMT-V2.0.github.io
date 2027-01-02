@@ -1,3 +1,4 @@
+import {syncDrive} from './manual-drive.js';
 import {createServiceTokenProvider} from './google-auth.js';
 import {createFirestoreStore} from './firestore.js';
 import {createHtmlTrainingService} from './service.js';
@@ -24,6 +25,6 @@ async function readParticipation(env){
 }
 function buildRuntime(env){
  const runtime=sharedRuntime(env);
- return runtime.training??=createHtmlTrainingService({store:runtime.store,readParticipation:()=>readParticipation(env),now:Date.now,uuid:()=>crypto.randomUUID(),readingRequired:env.HTML_TRAINING_READING_REQUIRED==='true'});
+ return runtime.training??=createHtmlTrainingService({store:runtime.store,syncDrive,readParticipation:()=>readParticipation(env),now:Date.now,uuid:()=>crypto.randomUUID(),readingRequired:env.HTML_TRAINING_READING_REQUIRED==='true'});
 }
 export const trainingRoute={prefix:'TRAINING',max:8*1024*1024,flag:'HTML_TRAINING_ENABLED',build:buildRuntime};

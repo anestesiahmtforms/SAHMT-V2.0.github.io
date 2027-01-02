@@ -20,7 +20,7 @@ A conta FE usa worker-fe-surveys/worker.js para /v1/year-end-status com autentic
 - Identidade exclusiva `html-training-worker` criada com o papel customizado de cinco permissões abaixo; chave armazenada como secret da Cloudflare. A leitura de um rascunho com essa identidade foi confirmada. Nenhuma chave administrativa vai ao cliente.
 - Validação autenticada real concluída em 25/10/2026 às 20:39 (São Paulo), com 13 verificações aprovadas: sessão FB, negação anônima e de origem estrangeira, catálogo dos 66 rascunhos, ausência de gabarito no leitor, conteúdo ROP e maior material ilustrado preservados, editor/banco/auditoria e consulta do desempenho próprio. Zero gravações em treinamentos ou pontuações. Prova em `.local-preview/html-training-live-verification.json`.
 - A primeira prova detectou uma incompatibilidade de `fetch`: workerd rejeita `redirect: 'error'`. Corrigido para `manual`, mantendo recusa de respostas de redirecionamento. A correção foi publicada; 73 testes passaram, incluindo reprodução no workerd, e a repetição real foi aprovada.
-- Sincronização automática com o Drive ainda **não implementada**: existe somente a fila persistente `htmlTrainingSync`. `PENDING` não significa sincronizado.
+- Drive sob demanda. Somente o administrador pode solicitar SYNC_DRIVE para a versão publicada e pendente. O Worker de FB usa autorização Google temporária, confere os dois arquivos e atualiza apenas metadados e a pendência. Não há varredura ou agendamento. Se houver conflito, mudança estrutural ou falha parcial, conferir os dois arquivos antes de repetir.
 - Retirada do leitor PDF realizada no código local; aplicação remota do pacote Apps Script e publicação do PWA ainda pendentes.
 
 ## Validação e importação

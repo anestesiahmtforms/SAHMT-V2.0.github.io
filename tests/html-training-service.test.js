@@ -773,3 +773,37 @@ test('Participação da equipe ignora dispensados sem apagar as presenças anter
  assert.doesNotMatch(empty,/NaN|Infinity|50%|100%/);
  assert.ok((await store.get('clinicalTeamTrainings',item.id)).people.find(p=>p.uid==='participant').at);
 });
+
+test('Drive só sob pedido do administrador, na versão publicada e sem alterar pontos',async()=>{
+ const {store}=await setup();
+ let calls=0;
+ const service=createHtmlTrainingService({store,syncDrive:async({guard,bank,sections})=>{
+  calls++;await guard();assert.equal(bank.length,6);assert.equal(sections.length,2);
+  return {document:'doc-rev',questions:'q-rev'};
+ }});
+ const sync=(uid,v)=>service.execute('SYNC_DRIVE',{trainingId:'rop-one',token:'x'.repeat(30),expectedVersion:v},identity(uid));
+ for(const uid of ['manager','participant'])await assert.rejects(sync(uid,1),e=>e.code==='FORBIDDEN');
+ const draft=publication(1);draft.training.status='DRAFT';
+ await service.execute('PUBLISH',draft,identity('admin'));
+ await assert.rejects(sync('admin',2),e=>e.code==='VERSION_CONFLICT');
+ await service.execute('PUBLISH',publication(2),identity('admin'));
+ await assert.rejects(sync('admin',1),e=>e.code==='VERSION_CONFLICT');
+ assert.equal(calls,0);
+ assert.equal((await sync('admin',3)).syncStatus,'SYNCED');
+ await assert.rejects(sync('admin',3),e=>e.code==='VERSION_CONFLICT');
+ assert.equal(calls,1);
+ assert.equal((await store.get('scores','legacy')).points,77);
+ assert.equal((await store.get('htmlTrainingSync','rop-one_v3')).status,'SYNCED');
+});
+
+test('Drive confere código, alternativas, gabarito e não regrava conteúdo igual',async()=>{
+ const {plan}=await import('../worker-training/manual-drive.js');
+ let i=0;
+ const cell=s=>({content:[{startIndex:++i,endIndex:i+s.length+1,paragraph:{elements:[{textRun:{content:s+'\n'}}]}}]});
+ const table=rows=>({table:{tableRows:rows.map(r=>({tableCells:r.map(cell)}))}});
+ const doc={revisionId:'r',body:{content:[table([['Código','q0'],['Pergunta','Question 0'],['Descrição',''],['Pontos','1']]),table([['Opção','Texto','Gabarito'],['a','First','RESPOSTA CORRETA'],['b','Second','']])]}};
+ const q=bank()[0];assert.deepEqual(plan(doc,[],[q]),[]);
+ q.correctOptionId='b';const ops=plan(doc,[],[q]);assert.equal(ops.length,2);
+ assert.equal(ops[0].insertText.text,'RESPOSTA CORRETA');assert.ok(ops[1].deleteContentRange);
+ q.id='other';assert.throws(()=>plan(doc,[],[q]),/LAYOUT/);
+});

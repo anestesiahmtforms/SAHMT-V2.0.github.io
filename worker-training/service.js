@@ -51,7 +51,7 @@ function checkedIdentity(identity) {
  * Trusted, storage-independent domain service. transaction callbacks may retry;
  * they perform no external side effects and create all writes atomically.
  */
-export function createHtmlTrainingService({ store, readParticipation=async()=>({}), now = Date.now, uuid = () => globalThis.crypto.randomUUID(), readingRequired = false } = {}) {
+export function createHtmlTrainingService({ store, syncDrive, readParticipation=async()=>({}), now = Date.now, uuid = () => globalThis.crypto.randomUUID(), readingRequired = false } = {}) {
   if (!store || !['get', 'list', 'transaction'].every(method => typeof store[method] === 'function')) throw new TypeError('TRAINING_STORE_REQUIRED');
 
   async function authorize(tx, identity, action) {
@@ -155,6 +155,35 @@ export function createHtmlTrainingService({ store, readParticipation=async()=>({
 
   async function execute(action, input = {}, principal) {
     const identity = checkedIdentity(principal);
+    if(action==='SYNC_DRIVE'&&syncDrive){
+      const id=identifier(input.trainingId),v=input.expectedVersion,key=id+'_v'+v;
+      if(!Number.isSafeInteger(v)||v<1||typeof input.token!=='string'||!/^[-.\w~+/=]{20,4096}$/.test(input.token))fail('INVALID_INPUT');
+      async function check(tx){
+        const profile=await tx.get('users',identity.uid);
+        if(profile?.active!==true||profile.access!==true||profile.uid&&profile.uid!==identity.uid||!admin(profile))fail('FORBIDDEN',403);
+        const t=await tx.get(C.training,id);
+        if(t?.id!==id||t.version!==v||t.status!=='PUBLISHED'||t.syncStatus!=='PENDING')fail('VERSION_CONFLICT',409);
+        return t;
+      }
+      const data=await store.transaction(async tx=>{
+        const training=await check(tx),snapshot=await getVersion(tx,training);
+        const sections=await sectionsFor(tx,training,snapshot);
+        const prior={...training,version:training.driveVerifiedVersion||Math.max(1,v-1)};
+        const previous=prior.version===v?[]:await sectionsFor(tx,prior,await getVersion(tx,prior));
+        const job=await tx.get(C.sync,key);
+        if(job?.status!=='PENDING'||job.trainingId!==id||job.version!==v)fail('VERSION_CONFLICT',409);
+        return {training,bank:snapshot.bank,sections,previous};
+      });
+      const revisions=await syncDrive({...data,token:input.token,guard:()=>store.transaction(check)});
+      return store.transaction(async tx=>{
+        const t=await check(tx),job=await tx.get(C.sync,key);
+        if(job?.status!=='PENDING'||t.updatedAt!==data.training.updatedAt)fail('VERSION_CONFLICT',409);
+        const syncedAt=now(),source={...t.source,revisions,documentRevisionId:revisions.document,questionRevisionId:revisions.questions};
+        tx.set(C.sync,key,{...job,status:'SYNCED',attempts:(job.attempts||0)+1,syncedByUid:identity.uid,syncedAt,syncedRevisions:revisions});
+        tx.set(C.training,id,{...t,source,syncStatus:'SYNCED',driveVerifiedAt:syncedAt,driveVerifiedVersion:v});
+        return {syncStatus:'SYNCED',source};
+      });
+    }
     if (!actions.has(action) || !input || typeof input !== 'object' || Array.isArray(input)) fail('INVALID_INPUT');
     documentSize(input, 10000000);
     const timestamp = now(); if (!Number.isSafeInteger(timestamp) || timestamp < 0) throw new TypeError('TRAINING_CLOCK_INVALID');
@@ -349,6 +378,7 @@ export function createHtmlTrainingService({ store, readParticipation=async()=>({
         if(training?.importPending)metadata.importPending=copy(training.importPending).filter(item=>
           !(metadata.status==='PUBLISHED'&&item.code==='MANAGER_ASSIGNMENT_REQUIRED')&&
           !(input.institutionalReviewConfirmed===true&&['SOURCE_REVIEW_REQUIRED','INSTITUTIONAL_REVIEW_REQUIRED'].includes(item.code)));
+        if(training?.driveVerifiedAt){metadata.driveVerifiedAt=training.driveVerifiedAt;metadata.driveVerifiedVersion=training.driveVerifiedVersion;}
         if(training?.initialImportSha256)metadata.initialImportSha256=training.initialImportSha256;
         const parts=contentParts(publish.sections);
         const snapshot = { id, trainingId, version: nextVersion, ...publish.privateVersion,
