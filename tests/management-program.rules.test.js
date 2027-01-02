@@ -127,8 +127,8 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
   await assertSucceeds(updateDoc(doc(manager,path),{result:'Concluído',status:'Concluída',completedBy:'gestor',completedAt:serverTimestamp(),...meta('gestor',4)}));
   await assertFails(updateDoc(doc(manager,path),{result:'Reescrito',...meta('gestor',5)}));
   const annual='managementAreas/'+id+'/programYears/2027';
-  await assertSucceeds(setDoc(doc(manager,annual),{opinion:'Parecer',...meta('gestor',1)}));
-  await assertFails(setDoc(doc(coord,annual),{opinion:'Outro',...meta('coord',2)}));
+  await assertSucceeds(setDoc(doc(manager,annual),{opinionS1:'Parecer',...meta('gestor',1)}));
+  await assertFails(setDoc(doc(coord,annual),{opinionS1:'Outro',...meta('coord',2)}));
   await assertFails(updateDoc(doc(manager,annual),{frequency:'MONTHLY',...meta('gestor',2)}));
   await assertSucceeds(updateDoc(doc(manager,annual),{indicator:'Taxa',frequency:'YEARLY',...meta('gestor',2)}));
   const agenda='managementProgramMeetings/2027-06';
@@ -139,7 +139,7 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
   await assertSucceeds(setDoc(full,{actionException:'Motivo',indicatorException:'Motivo',...meta('coord',1)}));
   await assertSucceeds(updateDoc(full,{quarterFor:'Taxa',quarterNum:0,quarterDen:2,quarterResult:'Parcial',...meta('coord',2)}));
   await assertSucceeds(updateDoc(full,{minuteDate:'2027-12-15',minuteOwner:'Gestor',minuteDecision:'Ata',...meta('coord',3)}));
-  await assertSucceeds(updateDoc(full,{...fields,status:'Concluída',completedBy:'coord',completedAt:serverTimestamp(),
+  await assertSucceeds(updateDoc(full,{...fields,due:'2027-12-31',status:'Concluída',completedBy:'coord',completedAt:serverTimestamp(),
     result:'Resultado',decision:'Decisão',evidence:'https://example.org/doc',share:true,
     measuredFor:'Taxa',num:2,den:4,publicTitle:'Resumo',publicResult:'Resultado agregado',publicDecision:'Revisar',
     ...meta('coord',4)}));
@@ -158,13 +158,13 @@ test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso a
   await setDoc(doc(db,'managementAreas',target),{active:true,managerUids:['leitor'],memberUids:[]});
   await updateDoc(doc(db,'managementAreas',id),{active:true,managerUids:['gestor']});
  });
- await assertFails(setDoc(doc(user('coord'),annual),{opinion:'Inválido',...meta('coord',1)}));
- await assertFails(setDoc(doc(user('leitor'),annual),{opinion:'Inválido',...meta('leitor',1)}));
- await assertSucceeds(setDoc(ref,{opinion:'Analisado',...meta('gestor',1)}));
- await assertFails(updateDoc(ref,{opinion:'Alterado',priority:'Teste',...meta('gestor',2)}));
+ await assertFails(setDoc(doc(user('coord'),annual),{opinionS1:'Inválido',...meta('coord',1)}));
+ await assertFails(setDoc(doc(user('leitor'),annual),{opinionS1:'Inválido',...meta('leitor',1)}));
+ await assertSucceeds(setDoc(ref,{opinionS1:'Analisado',...meta('gestor',1)}));
+ await assertFails(updateDoc(ref,{opinionS1:'Alterado',priority:'Teste',...meta('gestor',2)}));
  await assertFails(updateDoc(ref,{priority:'Teste',...meta('gestor',2)}));
  await assertSucceeds(updateDoc(doc(user('leitor'),annual),{priority:'Meta',...meta('leitor',2)}));
- await assertSucceeds(updateDoc(ref,{opinion:'Revisado',...meta('gestor',3)}));
+ await assertSucceeds(updateDoc(ref,{opinionS1:'Revisado',...meta('gestor',3)}));
  assert.equal((await getDoc(ref)).data().priority,'Meta');
  const op='managementAreas/area-gestao-operacional';
  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),op),{active:true,managerUids:['leitor']}));
@@ -174,7 +174,7 @@ test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso a
  await assertSucceeds(setDoc(assessment,{opinionS1:'Primeiro',...meta('gestor',1)}));
  await assertSucceeds(updateDoc(assessment,{opinionS2:'Segundo',...meta('gestor',2)}));
  assert.equal((await getDoc(assessment)).data().opinionS1,'Primeiro');
- await assertFails(updateDoc(ref,{opinionS1:'Teste',...meta('gestor',4)}));
+ await assertFails(updateDoc(ref,{opinion:'Teste',...meta('gestor',4)}));
  for(const half of [1,2]){
   const path=doc(user('leitor'),op+'/programDeliveries/2027-S'+half);
   const action={title:'Objetivo',owner:'Gestor',status:'Planejada',...meta('leitor',1)};
@@ -182,5 +182,5 @@ test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso a
   await assertSucceeds(setDoc(path,{...action,due:half===1?'2027-06-30':'2027-12-31'}));
  }
  await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'managementAreas',id),{managerUids:[]}));
- await assertFails(updateDoc(ref,{opinion:'Alterado',...meta('gestor',4)}));
+ await assertFails(updateDoc(ref,{opinionS1:'Alterado',...meta('gestor',4)}));
 });

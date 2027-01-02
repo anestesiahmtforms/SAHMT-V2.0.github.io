@@ -4,7 +4,7 @@ import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
 import {bindProgramReader} from './management-program-reader.js';
 import {programSections, programTheme, programAccess, periodKey, deadline, inYear, today, meetingKey, meetingLabel, meetingAreas, dateLabel, statusOf, numberOrNull, combinedRate, rateLabel, safeLink, publicRestricted} from './management-program.js';
-import {semiannual,currentHalf,opinionField,annualProgress,sectionProgress,yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
+import {semesterYear,semiannual,currentHalf,opinionField,annualProgress,sectionProgress,yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // O atalho continua acessível quando a ficha inteira é desabilitada para consulta.
@@ -96,13 +96,13 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   const assessing=()=>section==='assessment'&&reviewer();
   const assessedName=()=>assessing()?MANAGEMENT_AREA_SEED.find(a=>a.id===subject)?.name:area.name;
   const year=()=>yearPath(assessing()?subject:area.id,period.year);
-  let half=currentHalf(),evaluator='';
+  let half=period.half||currentHalf(),evaluator='';
   const targetId=()=>assessing()?subject:area.id;
   const twice=()=>semiannual(targetId(),period.year);
   const fieldKey=()=>opinionField(targetId(),period.year,half);
   const first=()=>twice()&&half===1;
-  const due=()=>first()?period.year+'-06-30':deadline(period.year);
-  const delivery=()=>deliveryPath(area.id,first()?period.year+'-S1':periodKey(period.year));
+  const due=()=>deadline(period.year,half);
+  const delivery=()=>deliveryPath(area.id,periodKey(period.year,half));
   const reviewLabel=()=> 'Responsável pelo parecer: Gestor da Qualidade'+(evaluator?' · '+evaluator:'');
   async function evaluatorName(){
     if(section!=='assessment')return '';
@@ -192,7 +192,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         field('target','Meta validada (opcional)',annual.target,'text','maxlength="120"')+field('source','Link da fonte autorizada (opcional)',annual.source,'url','maxlength="800"'),write)+
         (annual.source?'<a href="'+esc(safeLink(annual.source))+'" target="_blank" rel="noopener noreferrer">Consultar fonte autorizada</a>':'')+
         (annual.indicator?indicatorChart(annual,row,true)+button('action','Abrir ficha para registrar o resultado') :'');
-      case 'risk':return !row.title&&write?'<p>Planeje a ação do ano para registrar riscos e melhorias.</p>'+button('action','Planejar ação'):
+      case 'risk':return !row.title&&write?'<p>Planeje a ação do período para registrar riscos e melhorias.</p>'+button('action','Planejar ação'):
         form('risk',memo('risk','Observação vinculada à ação',row.risk,'maxlength="1000"'),write&&!!row.title&&row.status!=='Concluída');
       case 'documents':return row.evidence?'<a href="'+esc(safeLink(row.evidence))+'" target="_blank" rel="noopener noreferrer">Abrir evidência registrada</a>':
         '<p>Nenhuma evidência vinculada à ficha.</p>'+(write&&row.status!=='Concluída'?button('evidence','Adicionar link na ficha'):'');
@@ -213,7 +213,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   }
   function overview(){
     const done=row.status==='Concluída',write=access().write;
-    const title=done?'Entrega concluída':!row.title?'Ação do ano':statusOf(row)==='Em atraso'?'Prazo vencido':twice()?'Entrega semestral':'Entrega anual';
+    const title=done?'Entrega concluída':!row.title?(twice()?'Ação do semestre':'Ação do ano'):statusOf(row)==='Em atraso'?'Prazo vencido':twice()?'Entrega semestral':'Entrega anual';
     const action=!write?'Consultar ficha':row.title?'Atualizar ação':'Planejar ação';
     return '<section class="mp-overview"><div><strong>'+title+'</strong>'+statusTag(annualProgress(annual,row))+'</div>'+
       '<p>'+esc(managers(area,user))+'</p><p>'+(done?'':(row.due?'Prazo':'Prazo sugerido')+' · '+dateLabel(row.due||due())+'<br>')+
@@ -335,7 +335,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(e.target.name==='half'&&twice()){
       const dirty=[...root.querySelectorAll('form[data-edit] input,form[data-edit] textarea')].some(f=>f.type==='checkbox'?f.checked!==f.defaultChecked:f.value!==f.defaultValue);
       if(dirty&&!window.confirm('Descartar as alterações deste semestre?')){e.target.value=String(half);return;}
-      half=e.target.value==='1'?1:2;void load();return;
+      half=e.target.value==='1'?1:2;period.half=half;onPeriod(period);void load();return;
     }
     if(e.target.name==='assessmentArea'&&assessing()){
       if(!mayLeavePriority()||!MANAGEMENT_AREA_SEED.some(a=>a.id===e.target.value)){e.target.value=subject;return;}
@@ -404,7 +404,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     finally{busy=false;}
   }
   const listeners=new AbortController(),opts={signal:listeners.signal};
-  const closeReader=bindProgramReader(root,{...opts,available:()=>active()&&!busy,context:()=>assessedName()+' · '+period.year});
+  const closeReader=bindProgramReader(root,{...opts,available:()=>active()&&!busy,context:()=>assessedName()+' · '+period.year+(twice()?' · '+half+'º semestre':'')});
   root.addEventListener('input',e=>{
     if(active()&&e.target.name==='priority')root.querySelector('[data-notice]').textContent=priorityChanged()?'Alterações ainda não salvas.':'';
   },opts);
@@ -416,8 +416,10 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
 
 export function mountProgramBoard(host,{areas,readable,user,store,open,period,current,mayConsultNames,saveAssignments}) {
   let epoch=0,filter='all';
+  period.half??=currentHalf();
+  const controls=()=>selectPeriod(period,semesterYear(period.year)?period.half:null);
   const filters={all:'Todas',unassigned:'Sem gestor',unplanned:'Não iniciado',planning:'Em planejamento',planned:'Planejado',running:'Em andamento',late:'Em atraso',decision:'Decisão pendente',done:'Concluído'};
-  host.innerHTML='<details class="mp-board"><summary>Painel geral de Governança</summary>'+selectPeriod(period)+'<div data-board></div></details>';
+  host.innerHTML='<details class="mp-board"><summary>Painel geral de Governança</summary>'+controls()+'<div data-board></div></details>';
   attachYearPicker(host.querySelector('.mp-period select[name="year"]'));
   const panel=host.firstElementChild,out=host.querySelector('[data-board]');
   function filterRows(){
@@ -438,11 +440,14 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
   async function show(refresh=false){
     const n=++epoch;
     if(!panel.open||!current())return;
-    const {year}=period;out.textContent='Carregando entregas…';
+    const {year,half}=period;
+    const keyForArea=periodKey(year,half);
+    const summaryTitle=semesterYear(year)?'Resumo do '+half+'º semestre':'Resumo anual';
+    out.textContent='Carregando entregas…';
     try{
       await store.loadAreas(areas,refresh===true);
       if(n!==epoch||!current()||!panel.open)return;
-      if(refresh===true)store.refresh(areas.flatMap(a=>[yearPath(a.id,year),deliveryPath(a.id,periodKey(year)),...(semiannual(a.id,year)?[previousDeliveryPath(a.id,year)]:[]),agendaPath(meetingKey(a.id,year))]));
+      if(refresh===true)store.refresh(areas.flatMap(a=>[yearPath(a.id,year),deliveryPath(a.id,keyForArea),agendaPath(meetingKey(a.id,year))]));
     }catch{
       if(n===epoch&&current()&&panel.open)out.innerHTML='<p>Consulta indisponível.</p>'+button('refresh','Atualizar painel');
       return;
@@ -450,18 +455,17 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
     const rows=await Promise.all(areas.map(async a=>{
       if(!readable(a))return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Acesso restrito</td></tr>';
       try{
-        const [plan,r,m,names]=await Promise.all([store.read(yearPath(a.id,year)),store.read(deliveryPath(a.id,periodKey(year))),store.read(agendaPath(meetingKey(a.id,year))),store.resolveNames?.(a.managerUids,mayConsultNames)]);
+        const [plan,r,m,names]=await Promise.all([store.read(yearPath(a.id,year)),store.read(deliveryPath(a.id,keyForArea)),store.read(agendaPath(meetingKey(a.id,year))),store.resolveNames?.(a.managerUids,mayConsultNames)]);
         a.programNames=names;
-        const firstRow=semiannual(a.id,year)?await store.read(previousDeliveryPath(a.id,year)):null;
-        const progress=annualProgress(plan,firstRow&&currentHalf()===1?firstRow:r);
-        const summary=firstRow?'1º · '+statusTag(annualProgress(plan,firstRow))+'<br>2º · '+statusTag(annualProgress(plan,r)):statusTag(progress);
+        const progress=annualProgress(plan,r);
+        const summary=statusTag(progress);
         const key={'Não iniciado':'unplanned','Em planejamento':'planning','Planejado':'planned','Em andamento':'running','Em atraso':'late','Concluído':'done'}[progress];
-        const tags=[!a.managerUids?.length&&'unassigned',key,(r.decision||firstRow?.decision)&&'decision'].filter(Boolean);
-        return '<tr data-tags="'+tags.join(' ')+'"><th>'+button(a.id,esc(a.name))+'</th><td data-label="Gestor">'+esc(managers(a,user))+'</td><td data-label="Resumo anual">'+summary+'</td><td data-label="Apresentação">'+esc(meetingLabel(a.id,year,m))+'</td><td data-label="Decisão pendente">'+(r.decision||firstRow?.decision?'Sim':'—')+'</td></tr>';
+        const tags=[!a.managerUids?.length&&'unassigned',key,r.decision&&'decision'].filter(Boolean);
+        return '<tr data-tags="'+tags.join(' ')+'"><th>'+button(a.id,esc(a.name))+'</th><td data-label="Gestor">'+esc(managers(a,user))+'</td><td data-label="'+summaryTitle+'">'+summary+'</td><td data-label="Apresentação">'+esc(meetingLabel(a.id,year,m))+'</td><td data-label="Decisão pendente">'+(r.decision?'Sim':'—')+'</td></tr>';
       }catch{return '<tr><th>'+esc(a.name)+'</th><td colspan="4">Consulta indisponível</td></tr>';}
     }));
     if(n!==epoch||!current()||!panel.open)return;
-    out.innerHTML='<div class="mp-filters" aria-label="Filtrar áreas"></div><table><thead><tr><th>Área</th><th>Gestor</th><th>Resumo anual</th><th>Apresentação</th><th>Decisão pendente</th></tr></thead><tbody>'+rows.join('')+'</tbody></table><p data-empty hidden>Nenhuma área neste filtro.</p>'+button('refresh','Atualizar painel');
+    out.innerHTML='<div class="mp-filters" aria-label="Filtrar áreas"></div><table><thead><tr><th>Área</th><th>Gestor</th><th>'+summaryTitle+'</th><th>Apresentação</th><th>Decisão pendente</th></tr></thead><tbody>'+rows.join('')+'</tbody></table><p data-empty hidden>Nenhuma área neste filtro.</p>'+button('refresh','Atualizar painel');
     out.querySelector('.mp-filters').innerHTML=Object.entries(filters).map(([key,label])=>{
       const count=key==='all'?areas.length:out.querySelectorAll('tr[data-tags~="'+key+'"]').length;
       return '<button type="button" data-filter="'+key+'">'+label+' · '+count+'</button>';
@@ -470,8 +474,13 @@ export function mountProgramBoard(host,{areas,readable,user,store,open,period,cu
   }
   panel.addEventListener('toggle',show);
   panel.addEventListener('change',e=>{
-    if(e.target.name!=='year'||!programYears().includes(Number(e.target.value)))return;
-    period.year=Number(e.target.value);
+    if(e.target.name==='half'&&semesterYear(period.year)){
+      period.half=e.target.value==='1'?1:2;
+    }else if(e.target.name==='year'&&programYears().includes(Number(e.target.value))){
+      period.year=Number(e.target.value);
+      panel.querySelector('.mp-period').outerHTML=controls();
+      attachYearPicker(panel.querySelector('.mp-period select[name="year"]'));
+    }else return;
     void show();
   });
   out.addEventListener('click',e=>{

@@ -430,26 +430,30 @@ service cloud.firestore {
     match /managementAreas/{areaId} {
       function programArea() { return get(/databases/$(database)/documents/managementAreas/$(areaId)).data; }
       function programAssigned(a,k) { return request.auth.uid in a.get(k,[]); }
-      function programWrite(a) {
-        let rights=profile().get('permissions',{});
-        return programAssigned(a,'managerUids') || programCoord() || (areaId == 'area-gestao-da-qualidade' && rights.get('qualityManage',false)) ||
+      // Both callers already check manager assignment and programEnabled().
+      // Reuse that gate to stay within the rules expression limit on full reports.
+      function programWriteEnabled() {
+        let p=profile();
+        let rights=p.get('permissions',{});
+        return p.role == 'administrador_app' || rights.get('admin',false) ||
+          (p.role == 'coordenador' && rights.get('managementManage',false)) || (areaId == 'area-gestao-da-qualidade' && rights.get('qualityManage',false)) ||
           (areaId == 'area-gestao-financeira' && (rights.get('financeManage',false) || rights.get('financeWrite',false)));
       }
       function programRead(a) {
-        return programWrite(a) || programAssigned(a,'memberUids') ||
+        return programWriteEnabled() || programAssigned(a,'memberUids') ||
           (areaId == 'area-gestao-financeira' && can('financeRead'));
       }
       function programOpen(writing) {
         let area = programArea();
         return programIdentity() && area.active == true && managementFolderOpen_(areaId) &&
-          (programAssigned(area,'managerUids') || (programEnabled() && (writing ? programWrite(area) : programRead(area))));
+          (programAssigned(area,'managerUids') || (programEnabled() && (writing ? programWriteEnabled() : programRead(area))));
       }
       allow list: if programIdentity() && request.query.limit <= 12 && resource.data.active == true &&
         request.auth.uid in resource.data.managerUids && managementFolderOpen_('');
       allow get: if programIdentity() && resource.data.active == true && managementFolderOpen_(areaId) &&
         (programAssigned(resource.data,'managerUids') || (programEnabled() && programRead(resource.data)));
-      function operationalSemester(y) {
-        return areaId == 'area-gestao-operacional' && int(y) >= 2027;
+      function semesterYear(y) {
+        return int(y) >= 2027;
       }
       match /programYears/{year} {
         function qualityReviewer() {
@@ -464,7 +468,7 @@ service cloud.firestore {
           let reviews = fields.intersection(['opinion','opinionS1','opinionS2'].toSet());
           return reviews.size()>0
             ? (reviews.size()==1 && fields.hasOnly(['opinion','opinionS1','opinionS2','updatedAt','updatedBy','version']) &&
-               (operationalSemester(year) ? !reviews.hasAny(['opinion']) : reviews.hasOnly(['opinion'])) && qualityReviewer())
+               (semesterYear(year) ? !reviews.hasAny(['opinion']) : reviews.hasOnly(['opinion'])) && qualityReviewer())
             : programOpen(true);
         }
         function validYearDoc(d) {
@@ -483,7 +487,7 @@ service cloud.firestore {
           return k.hasOnly(['title','due','owner','status','result','decision','evidence','share','num','den','measuredFor',
               'publicTitle','publicResult','publicDecision','completedBy','completedAt']) &&
             programText(d,'title',240) && d.title.size()>0 && programText(d,'owner',160) && d.owner.size()>0 &&
-            programDate(d.due,y) && (!operationalSemester(y) ||
+            programDate(d.due,y) && (!semesterYear(y) ||
               (period == y+'-S1' ? d.due.matches('^[0-9]{4}-0[1-6]-.*$') : d.due.matches('^[0-9]{4}-(0[7-9]|1[0-2])-.*$'))) &&
             d.status in ['Planejada','Em andamento','Concluída'] &&
             programText(d,'result',1800) && programText(d,'decision',600) && programLink(d,'evidence') &&

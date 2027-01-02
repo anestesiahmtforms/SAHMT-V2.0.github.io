@@ -93,6 +93,7 @@ test('leitura e edição em janela sobre a área, sem alteração automática na
    assert.equal(await reader.locator('.mp-reader-copy').textContent(),'https://example.org/doc');
    await close.click();
    await exercise.selectOption('2027');
+   await page.selectOption('[name=half]','2');
    await page.locator('[name="due"][max="2027-12-31"]').waitFor();
    await tap(result);
    assert.equal(await reader.count(),0);

@@ -1,24 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {MANAGEMENT_AREA_SEED} from '../src/management-seed.js';
 import {reviewSubscriptions} from '../src/ane-management-reviews.js';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 const op='area-gestao-operacional',quality='area-gestao-da-qualidade';
-const settle=()=>new Promise(resolve=>setTimeout(resolve,260));
-function setup(half=1){
+async function update(t,apply){
+ const before=t.notice;
+ apply();
+ for(let i=0;i<150&&t.notice===before;i++)await new Promise(resolve=>setTimeout(resolve,25));
+ assert.notEqual(t.notice,before);
+}
+function setup(half=1,all=false){
  let roster,notice;
  const reads=new Map();
  const stop=reviewSubscriptions({uid:'example',year:'2027',current:()=>true,half,
-  allowed:id=>id===op||id===quality,notify:n=>notice=n,empty:()=>{},
+  allowed:id=>all||id===op||id===quality,notify:n=>notice=n,empty:()=>{},
   roster:cb=>{roster=cb;return ()=>{};},annual:(id,cb)=>{reads.set(id,cb);return ()=>reads.delete(id);}});
  return {reads,stop,get notice(){return notice;},assign:(...ids)=>roster(ids.map(id=>({id,active:true,managerUids:['example']})))};
 }
 test('Qualidade acompanha apenas períodos iniciados e não conta erro como pendência',async()=>{
  for(const half of [1,2]){
   const t=setup(half);t.assign(quality);
-  t.reads.get(op)({});t.reads.get(quality)(null);await settle();
+  t.reads.get(op)({});await update(t,()=>t.reads.get(quality)(null));
   assert.equal(t.notice.pending.length,half);
-  t.reads.get(op)({opinionS1:'confidencial'});await settle();
+  await update(t,()=>t.reads.get(op)({opinionS1:'confidencial'}));
   assert.equal(t.notice.pending.length,half-1);
   assert.deepEqual(t.notice.published,[]);
   assert(!JSON.stringify(t.notice).includes('confidencial'));
@@ -28,11 +34,21 @@ test('Qualidade acompanha apenas períodos iniciados e não conta erro como pend
 test('Gestor recebe apenas seus pareceres, sem repetir após alteração do plano ou revogação',async()=>{
  const t=setup();t.assign(op);assert.deepEqual([...t.reads.keys()],[op]);
  const receive=t.reads.get(op);
- receive({opinionS1:'Texto A'});await settle();
+ await update(t,()=>receive({opinionS1:'Texto A'}));
  assert.match(t.notice.published[0],/Operacional · 1º/);t.notice.acknowledge();
- receive({opinionS1:'Texto A',priority:'Nova meta'});await settle();assert.deepEqual(t.notice.published,[]);
- receive({opinionS1:'Texto B'});await settle();assert.equal(t.notice.published.length,1);
- t.assign();receive({opinionS1:'Texto C'});await settle();assert.equal(t.notice,null);
+ await update(t,()=>receive({opinionS1:'Texto A',priority:'Nova meta'}));assert.deepEqual(t.notice.published,[]);
+ await update(t,()=>receive({opinionS1:'Texto B'}));assert.equal(t.notice.published.length,1);
+ t.assign();receive({opinionS1:'Texto C'});assert.equal(t.notice,null);
+});
+test('Os 12 grupos usam duas avaliações em uma única ficha por ano',async()=>{
+ const t=setup(2,true);t.assign(quality);
+ assert.equal(t.reads.size,12);
+ await update(t,()=>{for(const group of MANAGEMENT_AREA_SEED)t.reads.get(group.id)({});});
+ assert.equal(t.notice.pending.length,24);
+ await update(t,()=>{for(const send of t.reads.values())send({opinionS1:'Avaliado'});});
+ assert.equal(t.notice.pending.length,12);
+ assert(t.notice.pending.every(label=>label.endsWith('2º semestre')));
+ t.stop();
 });
 test('ANE apresenta avaliações na Home e preserva os lembretes',async()=>{
  const browser=await chromium.launch(process.env.SAHMT_CHROMIUM?{executablePath:process.env.SAHMT_CHROMIUM}:{});

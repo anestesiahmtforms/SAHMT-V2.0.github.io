@@ -34,13 +34,14 @@ export function initialPeriod(date = today()) {
   const years=programYears();
   return {year:Math.min(years.at(-1),Math.max(years[0],Number(date.slice(0,4))))};
 }
-// A entrega anual existente permanece em S2. Operações passa a usar os dois períodos.
-export const semiannual=(id,year)=>id==='area-gestao-operacional'&&Number(year)>=2027;
+// A entrega anual existente permanece em S2. A partir de 2027 cada grupo usa os dois períodos.
+export const semesterYear=year=>Number(year)>=2027;
+export const semiannual=(id,year)=>Object.hasOwn(themes,id)&&semesterYear(year);
 export const currentHalf=(date=today())=>Number(date.slice(5,7))<=6?1:2;
 export const opinionField=(id,year,half)=>semiannual(id,year)?'opinionS'+half:'opinion';
-export const periodKey = year => year+'-S2';
+export const periodKey = (year,half=2) => year+(semesterYear(year)&&half===1?'-S1':'-S2');
 export const previousDeliveryPath = (id,year) => deliveryPath(id,year+'-S1');
-export const deadline = year => year+'-12-31';
+export const deadline = (year,half=2) => year+(semesterYear(year)&&half===1?'-06-30':'-12-31');
 export const inYear = (date,year) => isValidDateKey(date) && date.startsWith(year+'-');
 export const meetingMonth = id => themes[id][3]+6;
 export const meetingKey = (id,year) => year+'-'+meetingMonth(id);

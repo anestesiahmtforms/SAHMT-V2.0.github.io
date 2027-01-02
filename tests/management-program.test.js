@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 import {MANAGEMENT_AREA_SEED} from '../src/management-seed.js';
-import {programSections,programTheme,initialPeriod,programYears,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
+import {programSections,programTheme,initialPeriod,currentHalf,programYears,periodKey,deadline,meetingKey,meetingAreas,statusOf,combinedRate,publicRestricted,programAccess,safeLink} from '../src/management-program.js';
 import {plannedDeadlines} from '../src/management-planning.js';
 import {isSystemOwnerEmail,participantDisplayName} from '../src/system-account-exclusions.js';
 test('acesso automático consulta apenas vínculos do UID de Gestão, sem duplicar a leitura da área',async()=>{
@@ -108,21 +108,25 @@ test('Exercícios de 2026 a 2030 para todas as áreas e painel geral',()=>{
    }
  }
 });
-test('uma entrega anual por área, três encontros conjuntos e dez funções',()=>{
+test('duas entregas semestrais por área desde 2027, três encontros conjuntos e dez funções',()=>{
  const deliveries=new Set(),meetings=new Set();
  for(const area of MANAGEMENT_AREA_SEED){
    assert.equal(programTheme(area.id).length,4);
    for(const month of ['01','06','07','12']){
      const {year}=initialPeriod('2027-'+month+'-01');
-     deliveries.add(area.id+'/'+periodKey(year));
+     deliveries.add(area.id+'/'+periodKey(year,currentHalf('2027-'+month+'-01')));
      meetings.add(meetingKey(area.id,year));
      assert.equal(meetingAreas(area.id).length,4);
    }
  }
- assert.equal(deliveries.size,12);assert.equal(programSections.length,10);
+ assert.equal(deliveries.size,24);assert.equal(programSections.length,10);
  assert.deepEqual([...meetings].sort(),['2027-10','2027-11','2027-12']);
  assert.deepEqual(initialPeriod('2026-12-31'),{year:2026});
- assert.deepEqual(initialPeriod('2027-06-30'),initialPeriod('2027-07-01'));
+ assert.equal(periodKey(2026,1),'2026-S2');
+ assert.equal(periodKey(2027,currentHalf('2027-06-30')),'2027-S1');
+ assert.equal(periodKey(2027,currentHalf('2027-07-01')),'2027-S2');
+ assert.equal(deadline(2027,1),'2027-06-30');
+ assert.equal(deadline(2027,2),'2027-12-31');
  assert.deepEqual(initialPeriod('2028-01-01'),{year:2028});
  assert.equal(periodKey(2027),'2027-S2');
  assert.notEqual(periodKey(2027),periodKey(2028));
