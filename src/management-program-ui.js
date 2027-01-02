@@ -2,7 +2,7 @@ import {MANAGEMENT_AREA_SEED} from './management-seed.js';
 import {attachYearPicker} from './year-picker.js';
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
-import {bindProgramReader} from './management-program-reader.js';
+import {bindProgramReader,bindPriorityCount} from './management-program-reader.js';
 import {programSections, programTheme, programAccess, periodKey, deadline, inYear, today, meetingKey, meetingLabel, meetingAreas, dateLabel, statusOf, numberOrNull, combinedRate, rateLabel, safeLink, publicRestricted} from './management-program.js';
 import {semesterYear,semiannual,currentHalf,opinionField,annualProgress,sectionProgress,yearPath,deliveryPath,agendaPath,previousDeliveryPath,programYears} from './management-program.js';
 
@@ -177,7 +177,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'identity':return line('Finalidade',area.description||theme[0])+line('Gestor',managers(area,user))+line('Integrantes',(area.memberUids||[]).map(id=>personName(area,id,user)||'Integrante vinculado').join(', ')||'Sem integrantes vinculados')+
         (can('managementManage')&&can('usersManage')?button('managers','Cadastrar gestores')+button('members','Editar integrantes'):
         can('managementManage')?'<details><summary>Editar vínculos da área</summary>'+form('assign',memo('managerUids','UIDs dos gestores',(area.managerUids||[]).join('\n'))+memo('memberUids','UIDs dos integrantes',(area.memberUids||[]).join('\n')),true)+'</details>':'');
-      case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'maxlength="500"'),write)+
+      case 'annual':return form('annual',memo('priority','Prioridade do ano',annual.priority,'rows="8" data-limit="20000"'),write)+
         '<p data-notice role="status"></p>'+
         line(twice()?'Resumo semestral':'Resumo anual',annualProgress(annual,row))+line(twice()?'Ação semestral':'Ação anual',row.title?row.title+' · '+statusOf(row):'Ação ainda não cadastrada')+previousRecord();
       case 'action':return (area.id==='area-gestao-operacional'&&area.managerUids?.includes(user.uid)?
@@ -232,6 +232,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       (!section?'<details class="mp-summary"><summary>'+(twice()?'Resumo semestral':'Resumo anual')+' · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(section==='assessment'?reviewLabel():managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
     attachYearPicker(root.querySelector('.mp-period select[name="year"]'));
+    const priority=root.querySelector('textarea[name="priority"]');
+    if(priority)bindPriorityCount(priority);
     const monthly=root.querySelector('.mp-month');
     if(monthly)monthly.addEventListener('toggle',async()=>{
       if(!monthly.open||monthly.dataset.ready)return;
@@ -382,6 +384,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         }
         path=year();before=annual;
         if(kind==='annual'){
+          if(values.priority.length>20000)throw Error('Reduza a prioridade para até 20.000 caracteres.');
           if(values.priority===(annual.priority||'')){
             formEl.elements.priority.value=values.priority;
             root.querySelector('[data-notice]').textContent='Nenhuma alteração para salvar.';

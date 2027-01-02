@@ -28,12 +28,15 @@ test('O programa completo começa em 2026 e preserva as atribuições, as versõ
     await setDoc(doc(ctx.firestore(),base),{id:area,active:true,managerUids:['gestor'],memberUids:['equipe']});
   });
   const manager=user('gestor'),annual=base+'/programYears/2026',ref=doc(manager,annual);
+  const long=doc(manager,base+'/programYears/2029');
+  await assertSucceeds(setDoc(long,{priority:'A'.repeat(20000),...meta('gestor',1)}));
+  await assertFails(updateDoc(long,{priority:'A'.repeat(20001),...meta('gestor',2)}));
   await assertSucceeds(setDoc(ref,{priority:'Revisar documentos',...meta('gestor',1)}));
   assert.equal((await getDoc(ref)).data().priority,'Revisar documentos');
   await assertSucceeds(updateDoc(ref,{priority:'Concluir revisão',...meta('gestor',2)}));
   assert.equal((await getDoc(doc(user('coord'),annual))).data().priority,'Concluir revisão');
   await assertFails(updateDoc(doc(user('equipe'),annual),{priority:'Indevido',...meta('equipe',3)}));
-  await assertFails(updateDoc(ref,{priority:'x'.repeat(501),...meta('gestor',3)}));
+  await assertFails(updateDoc(ref,{priority:'x'.repeat(20001),...meta('gestor',3)}));
   await assertFails(updateDoc(ref,{priority:'Versão antiga',...meta('gestor',2)}));
   await assertSucceeds(updateDoc(ref,{indicator:'Indicador',frequency:'YEARLY',...meta('gestor',3)}));
   await assertSucceeds(updateDoc(ref,{opinion:'Parecer',...meta('gestor',4)}));

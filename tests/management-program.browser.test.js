@@ -94,7 +94,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
        }
        if(section==='annual'){
          const field=page.getByLabel('Prioridade do ano'),save=page.locator('[data-edit="annual"] button.primary-button');
-         const text='Prioridade da área '+i;
+         const text=i===0?'Ação anual'.repeat(2000):'Prioridade da área '+i;
          await page.getByRole('button',{name:'Ano anterior'}).click();
          assert.equal(await page.getByRole('button',{name:'Ano anterior'}).isDisabled(),true);
          assert.equal(await page.locator('.sahmt-year-notice').innerText(),'Data passada · Ano atual 2027');

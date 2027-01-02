@@ -1,3 +1,20 @@
+export function bindPriorityCount(field){
+  const limit=Number(field.dataset.limit);
+  const counter=document.createElement('small');
+  counter.style.display='block';
+  field.after(counter);
+  function update(){
+    const n=field.value.length;
+    const warning=n>limit?'Reduza o texto para até 20.000 caracteres.':'';
+    field.setCustomValidity(warning);
+    counter.textContent=n.toLocaleString('pt-BR')+' de 20.000 caracteres'+(warning?' · '+warning:'');
+    counter.style.color=warning?'#a32627':'';
+  }
+  field.addEventListener('input',update);
+  update();
+  return update;
+}
+
 // A ficha continua sendo a única origem dos dados. A janela trabalha com um rascunho local.
 export function bindProgramReader(root,{signal,available,context}){
   let reader=null,size=19;
@@ -41,6 +58,12 @@ export function bindProgramReader(root,{signal,available,context}){
     get('h3').textContent=label;
     copy.textContent=field.value;
     draft.setAttribute('aria-label',label);
+    let updateCount;
+    if(field.dataset.limit){
+      draft.dataset.limit=field.dataset.limit;
+      updateCount=bindPriorityCount(draft);
+      draft.nextElementSibling.style.display='none';
+    }
     if(field.maxLength>=0)draft.maxLength=field.maxLength;
     if(field.type==='url'){draft.inputMode='url';draft.spellcheck=false;}
     edit.hidden=!editable(field);
@@ -56,6 +79,7 @@ export function bindProgramReader(root,{signal,available,context}){
     }
     function begin(){
       draft.value=field.value;
+      if(updateCount){draft.nextElementSibling.style.display='block';updateCount();}
       edit.textContent='Aplicar à ficha';
       copy.hidden=true;
       draft.hidden=false;
@@ -69,6 +93,7 @@ export function bindProgramReader(root,{signal,available,context}){
       draft.setSelectionRange(0,0);
     }
     function apply(){
+      if(updateCount&&!draft.reportValidity())return;
       if(!available()||!root.contains(field)||!editable(field))return;
       if(draft.hidden){begin();return;}
       const value=field.tagName==='INPUT'?draft.value.replace(/\r?\n/g,field.type==='url'?'':' '):draft.value;

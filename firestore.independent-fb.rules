@@ -504,7 +504,7 @@ service cloud.firestore {
           return programYear(year) && programMeta(d) &&
             d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','opinionS1','opinionS2','frequency']) &&
             d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
-            programText(d,'priority',500) && programText(d,'indicator',160) && programText(d,'target',120) &&
+            programText(d,'priority',20000) && programText(d,'indicator',160) && programText(d,'target',120) &&
             programLink(d,'source') && programText(d,'opinion',1500) && programText(d,'opinionS1',1500) && programText(d,'opinionS2',1500) &&
             (d.get('indicator','') != '' || (d.get('source','') == '' && d.get('target','') == ''));
         }

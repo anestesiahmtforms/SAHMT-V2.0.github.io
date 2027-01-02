@@ -63,7 +63,12 @@ test('leitura e edição em janela sobre a área, sem alteração automática na
    await reader.getByRole('button',{name:'Diminuir letra'}).click();
    await reader.getByText('Editar texto').click();
    const draft=reader.locator('textarea');
-   assert.equal(await draft.getAttribute('maxlength'),'500');
+   assert.equal(await draft.getAttribute('data-limit'),'20000');
+   await draft.fill('a'.repeat(20001));
+   assert.equal((await draft.inputValue()).length,20001);
+   assert.equal(await draft.evaluate(el=>el.checkValidity()),false);
+   await draft.fill('a'.repeat(20000));
+   assert.equal(await draft.evaluate(el=>el.checkValidity()),true);
    await draft.fill('Alteração ainda não salva');
    await reader.getByText('Aplicar à ficha').click();
    assert.equal(await field.inputValue(),'Alteração ainda não salva');
