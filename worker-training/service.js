@@ -300,11 +300,13 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
           if(!validFolderIndex(index))fail('FOLDER_INDEX_REQUIRED',409);
           if(manual?JSON.stringify(path)!==JSON.stringify([otherInstitutionalDocuments]):
             !card||card.status!=='PUBLISHED'||!canSeeCard(auth,card,identity.uid)||JSON.stringify(index.entries[id])!==JSON.stringify(path))fail('FORBIDDEN',403);
+          const alerts=new Set(auth.folderAccess.trainingAlerts);
+          if(input.enabled&&!manual)alerts.add(id);else alerts.delete(id);
           const blocks=new Set(auth.folderAccess.documentBlocks),releases=new Set(auth.folderAccess.documentReleases);
           blocks.delete(id);releases.delete(id);
           if(!input.enabled)blocks.add(id);
           else if(!trainingPathAllowed(auth.folderAccess,path))releases.add(id);
-          const folderAccess={...auth.folderAccess,version:auth.folderAccess.version+1,documentBlocks:[...blocks].sort(),documentReleases:[...releases].sort()};
+          const folderAccess={...auth.folderAccess,version:auth.folderAccess.version+1,trainingAlerts:[...alerts].sort(),documentBlocks:[...blocks].sort(),documentReleases:[...releases].sort()};
           documentSize(folderAccess);
           tx.set('htmlTrainingSettings','folders',{...folderAccess,updatedAt:timestamp,updatedByUid:identity.uid});
           return {folderAccess};
@@ -322,6 +324,10 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
           }
         }else disabled.add(key);
         const folderAccess={...auth.folderAccess,version:auth.folderAccess.version+1,disabled:[...disabled].sort()};
+        if(!input.enabled&&folderAccess.trainingAlerts)folderAccess.trainingAlerts=folderAccess.trainingAlerts.filter(id=>{
+          const target=auth.folderIndex.entries[id];
+          return target&&!path.every((part,i)=>target[i]===part);
+        });
         if(folderAccess.documentReleases)folderAccess.documentReleases=folderAccess.documentReleases.filter(id=>{
           const target=id===manualDocumentId?[otherInstitutionalDocuments]:auth.folderIndex?.entries?.[id];
           return target&&!path.every((part,i)=>target[i]===part)&&!trainingPathAllowed(folderAccess,target);

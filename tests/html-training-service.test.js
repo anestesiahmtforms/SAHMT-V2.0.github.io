@@ -836,11 +836,13 @@ test('Liberação individual respeita pasta fechada, público, versão e preserv
  await exec('SET_FOLDER_ACCESS',{path:['ROPs'],enabled:false,expectedVersion:0},'admin');
  await assert.rejects(change(true,1,'other'),e=>e.code==='FORBIDDEN');
  await change(true,1);
+ assert.deepEqual((await store.get('htmlTrainingSettings','folders')).trainingAlerts,['rop-one']);
  await assert.rejects(change(false,1),e=>e.code==='VERSION_CONFLICT');
  assert.deepEqual((await exec('LIST',{})).trainings.map(t=>t.id),['rop-one']);
  assert.equal((await exec('OPEN',{trainingId:'rop-one'})).training.id,'rop-one');
  await assert.rejects(exec('CONTENT',{trainingId:'rop-two'}),e=>e.code==='FORBIDDEN');
  await change(false,2,'admin');
+ assert.deepEqual((await store.get('htmlTrainingSettings','folders')).trainingAlerts,[]);
  await assert.rejects(exec('OPEN',{trainingId:'rop-one'}),e=>e.code==='FORBIDDEN');
  await exec('SET_FOLDER_ACCESS',{path:['ROPs'],enabled:true,expectedVersion:3},'admin');
  assert.deepEqual((await exec('LIST',{})).trainings.map(t=>t.id),['rop-two']);

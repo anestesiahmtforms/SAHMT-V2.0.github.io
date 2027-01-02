@@ -23,7 +23,7 @@ export function parseTrainingFolderAccess(value){
   }catch{return null;}
  }
  const result={version:value.version,disabled:[...value.disabled]};
- for(const field of ['documentBlocks','documentReleases']){
+ for(const field of ['documentBlocks','documentReleases','trainingAlerts']){
   if(value[field]===undefined)continue;
   if(!Array.isArray(value[field])||value[field].some(id=>typeof id!=='string'||!/^[-A-Za-z0-9_.@+:%]{1,160}$/.test(id)))return null;
   result[field]=[...value[field]];

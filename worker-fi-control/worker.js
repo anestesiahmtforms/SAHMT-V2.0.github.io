@@ -1,3 +1,4 @@
+import {trainingAlerts} from './training-alerts.js';
 import {publishRanking,frozenRanking} from './frozen-ranking.js';
 import {settleGra} from './gra-due.js';
 import {publicationSync} from './fd-publication.js';
@@ -52,10 +53,10 @@ export async function privateTeamCard(store,viewer,now,mode){
  const [card,birthday]=await Promise.all([load('privateTeamPraise','PRIDE','pride-colors'),load('privateTeamBirthday','BIRTHDAY','birthday-blue')]);
  return {card,birthday};
 }
-const publicControlActions=new Set(['advisor.checklist','advisor.tip','search','service.status']);
+const publicControlActions=new Set(['advisor.trainings','advisor.checklist','advisor.tip','search','service.status']);
 // This optional request scope can only remove authority from a verified account.
 // Explicit opt-in keeps newly added and delegated operations out of team mode.
-const teamActions=new Set(['advisor.checklist','advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','gra.regularize','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
+const teamActions=new Set(['advisor.trainings','advisor.checklist','advisor.tip','gra.pending','gra.folders','gra.status','gra.open','gra.vote','gra.ack','gra.regularize','indicator.weekly','cards.private','participation.read','service.status','actions.finalList','actions.acknowledge',
  'activity.read','obligation.list','obligation.check','quiz.offer','quiz.start','quiz.answer','quiz.feedback',
  'satisfaction.open','satisfaction.quarter.list','satisfaction.phaseStatus',
  'satisfaction.answer','satisfaction.ack','satisfaction.comment']);
@@ -134,6 +135,7 @@ function runtime(env,fetchImpl=fetch,ranking=false,wait){
  const graParticipationSource=createFiStore({projectId:FI_PROJECTS.FC,allowedCollections:['occurrenceFollowups'],getAccessToken,fetchImpl,readOnly:true});
  const checkSource=(projectId,allowedCollections)=>createFiStore({projectId,getAccessToken,fetchImpl,allowedCollections,readOnly:true});
  return {checkFg:checkSource(FI_PROJECTS.FG,['users','fgScoringPublic','checklistSignatureRequests','checklistSignatures']),
+ trainingAlertsDb:createFiStore({projectId:FI_PROJECTS.FB,getAccessToken,fetchImpl,readOnly:true,allowedCollections:['users','runtimePolicy','documentAccessEmails','htmlTrainingSettings','htmlTrainings','htmlTrainingStates']}),
  checkFj:checkSource(FI_PROJECTS.FJ,['users','scheduleDays','vacations']),graParticipationSource,graReports,graStore:createFiStore({projectId:FI_PROJECTS.FK,getAccessToken,fetchImpl,allowedCollections:['runtimePolicy','functionalGraDrafts','functionalGraLinks','functionalGraCycles','functionalContributionScores','functionalContributionTotals']}),weekly,participationDb,store,quiz,satisfaction,satisfactionFor,sources,projections,folders,contributionSources,contributionScores,analysisSources,analysisScores,participantGroups,managementTasks,lookupAccount,receipts:()=>ledger(getAccessToken,fetchImpl),activity:activityStore(fetchImpl,getAccessToken)};
 }
 function folderPublisher(env,fetchImpl){
@@ -197,6 +199,13 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
     if(!isAdmin(actor)||actor.participantOnly||pilot)throw fiError('FI_FORBIDDEN',403);
     if(action==='advisor.bank')return manageBank(rt.store,input);
     return advisorControl(rt.store,input);
+   }
+   if(action==='advisor.trainings'){
+    if(!actor.uid||Object.keys(input).length||pilot)throw fiError('FI_INPUT_INVALID',400);
+    const guard=rt.folders(false);
+    await guard.assertOpen('assessor');
+    await guard.assertOpen('gestao/area-gestao-de-documentos');
+    return trainingAlerts(actor,rt.trainingAlertsDb);
    }
    if(action==='advisor.checklist'){
     if(!actor.uid||Object.keys(input).length||pilot)throw fiError('FI_INPUT_INVALID',400);
@@ -324,7 +333,7 @@ export function createFiControlWorker({verifyActor,buildServices,buildFolderPubl
    const activity=!pilotRoute&&body.action==='activity.read';
    const rt=verifyActor&&buildServices?null:runtime(env,requestFetch,activity,ctx?.waitUntil?.bind(ctx));
    const satisfaction=!pilotRoute&&(graActions.has(body.action)||satisfactionActions.has(body.action)||planningActions.includes(body.action));
-   const options=scoringCatalog||obligation||quiz||activity||satisfaction||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
+   const options=scoringCatalog||obligation||quiz||activity||satisfaction||body.action==='advisor.trainings'||body.action==='advisor.checklist'||body.action==='advisor.tip'||body.action==='indicator.weekly'||body.action==='cards.private'||body.action==='participation.read'?{participant:true,googleActor:true}:{participant:!pilotRoute&&finalActions.has(body.action)};
    let quizWindow;
    if(quiz && body.action==='quiz.offer' && rt) {
     if(Object.keys(body.input).length)throw fiError('QUIZ_INPUT_INVALID',400);

@@ -59,6 +59,7 @@ const mount=main.slice(main.indexOf('  const requestedRoute = currentRoute();'),
  .replaceAll("import('./institutional-group-reader.js')","Promise.resolve({readOwnInstitutionalGroup:async()=>'team'})")
  .replace("import('./governance-activity-progress.js')","Promise.resolve(services)")
  .replace("import('./ane-indicators.js')","Promise.resolve(Ane)")
+ .replaceAll("import('./training-activity-route.js')","Promise.resolve({trainingActivityRoute:id=>id})")
  .replaceAll("import('./fi-control-client.js')","Promise.resolve(services)");
 
 for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pessoal para participação opcional · '+engine.name(),async()=>{
@@ -73,6 +74,7 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   await page.addScriptTag({content:`{
    const {participationKey,setParticipationPolicy,participationBlocked,unscoredParticipant,voluntaryParticipant,exemptFromObligations,sharedStatus,sharedSurvey}=Ane;
    setParticipationPolicy({[participationKey('volunteer')]:{disabled:false,optional:true,privateScore:true,since:1},[participationKey('blocked')]:{disabled:true}});
+   const featureEnabledForRoute=()=>false,appFeatures={},localDateKey=()=>"2026-12-29",readReminderAlerts=async()=>[];
    const app=document.body,authLimited=false,deployment={target:'FA'},fiAdminControlEnabled=true,communicationFeatureEnabled=true;
    const currentRoute=()=>'home',current=()=>true,activeObligationId=()=>null,canPreviewAne=()=>false;
    const operationalFolderPolicy=()=>({revision:1}),subscribeOperationalFolderPolicy=f=>{f();return ()=>{};};
@@ -101,8 +103,10 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
     if(id==='epidemiological'){await new Promise(resolve=>setTimeout(resolve,4500));throw Error('FE_UNAVAILABLE');}
     return done?'complete':'incomplete';
    };
+   window.enterTraining=complete=>{deployment.externalManagementEnabled=true;window.trainingDone=complete;done=true;enter('regular');};
    window.testSurveyOutage=()=>{surveyActivityPanels.epidemiological='epidemiological';done=false;enter('regular');};
    const fiControlRequest=async(action,input)=>{
+    if(action==='advisor.trainings')return {items:window.trainingDone?[]:[{id:'test-training',title:'Protocolo de treinamento',label:'Não iniciado',progress:'red'}]};
     if(action==='advisor.checklist'){
      reads.push(action);
      return new Promise(resolve=>setTimeout(()=>resolve({day:todayInputValue(),pending:false}),2000));
@@ -164,6 +168,15 @@ for(const engine of [chromium,webkit])test('ANE · aviso na abertura e lista pes
   await page.clock.runFor(3200);
   assert.match(await bubble.innerText(),/Nenhuma pendência nas atividades consultadas/);
   assert.doesNotMatch(await bubble.innerText(),/Cadastro profissional|Comunicação/);
+  await page.evaluate(()=>enterTraining(false));
+  await page.clock.runFor(3000);
+  assert.match(await bubble.innerText(),/Protocolo de treinamento/);
+  await page.evaluate(()=>enterTraining(false));
+  await page.clock.runFor(3000);
+  assert.match(await bubble.innerText(),/Protocolo de treinamento/);
+  await page.evaluate(()=>enterTraining(true));
+  await page.clock.runFor(3000);
+  assert.equal(await host.locator('[data-id="training-test-training"]').count(),0);
   await page.evaluate(()=>testSurveyOutage());
   await page.clock.runFor(1500);
   assert.match(await bubble.innerText(),/Cadastro profissional/);

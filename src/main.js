@@ -2527,6 +2527,7 @@ async function loadModule(route) {
         }
         if(!current())return;
         const peopleShortcut=area.id==='area-gestao-de-pessoas'&&operationalContentAllowed('gestao/'+area.id);
+        if(direct&&area.id==='area-gestao-de-documentos'&&location.hash.split('/')[3]==='required')return showLegacy(area);
         if(peopleShortcut&&(!programAllowed(area)||direct))return showLegacy(area);
         if(!can('admin')&&!programAllowed(area)){
           detail.textContent='A ficha do programa é restrita aos perfis autorizados desta área.';
@@ -6111,13 +6112,36 @@ async function render() {
               request:(action,input)=>action==='satisfaction.quarter.list'?progressForAne(uid,input.year,signal,fiControlRequest):
                fiControlRequest(action,input,uid,{signal}),open:hash=>{location.hash=hash;}});
           };
-          const found=[],names=['Pesquisas','Checklist','Indicadores','Ocorrências'];
+          const trainings=async()=>{
+            const valid=()=>allowed()&&!privateTest&&fiAdminControlEnabled&&deployment.externalManagementEnabled&&
+              folderSwitches.automatic('gestao/area-gestao-de-documentos');
+            if(!valid())return [];
+            const [{fiControlRequest},{trainingActivityRoute}]=await Promise.all([import('./fi-control-client.js'),import('./training-activity-route.js')]);
+            const result=await sharedStatus(session.user,aneScope(),'training:mine',signal,
+              inner=>fiControlRequest('advisor.trainings',{},uid,{signal:inner}),15000);
+            if(!valid())return [];
+            if(!Array.isArray(result.items))throw Error('TRAINING_UNCONFIRMED');
+            return result.items.map(t=>({id:'training-'+t.id,activityId:t.id,progress:t.progress,
+              title:'Treinamento · '+t.title+' · '+t.label,valid,open:async()=>{
+                if(!valid())return;
+                const target=trainingActivityRoute(t.id),source=location.href;
+                const isCurrent=()=>valid()&&location.href===source&&!isAppUpdateRequired();
+                const {ensureManagementSession}=await import('./management-entry-session.js');
+                if(!isCurrent())return;
+                const ready=await ensureManagementSession({isCurrent});
+                if(!isCurrent())return;
+                if(!ready){rememberManagementReturn(target);location.hash='#/offline';return;}
+                rememberModuleNavigation(deployment.fbBase);
+                location.assign(deployment.fbBase+target);
+              }}));
+          };
+          const found=[],names=['Pesquisas','Checklist','Indicadores','Ocorrências','Treinamentos'];
           const collect=rows=>{
             if(!allowed()||!rows.length)return;
             found.push(...rows);
             notify?.([...found]);
           };
-          const checks=await Promise.allSettled([surveys,checklist,indicators,occurrences].map(async read=>{
+          const checks=await Promise.allSettled([surveys,checklist,indicators,occurrences,trainings].map(async read=>{
             const rows=await read();
             if(rows.partial)found.partial=true;
             if(read!==surveys)collect(rows);
