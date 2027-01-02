@@ -196,3 +196,15 @@ test('Print da Enfermagem é privado do gestor operacional e tem versão',async(
  await assertFails(getDoc(doc(user('gestor'),path)));
  await assertFails(setDoc(doc(user('equipe'),path),{image,...meta('equipe',2)}));
 });
+
+test('Semestre operacional limita a escrita ao gestor e preserva o print privado',async()=>{
+ const p='managementAreas/area-gestao-operacional/operationalSemesters/2026-S2';
+ await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'managementAreas',id),{managerUids:['gestor']}));
+ const ref=doc(user('leitor'),p);
+ await assertSucceeds(setDoc(ref,{opinion:'Revisado',...meta('leitor',1)}));
+ await assertFails(updateDoc(ref,{opinion:'Outra versão',...meta('leitor',1)}));
+ await assertSucceeds(getDoc(doc(user('gestor'),p)));
+ await assertFails(getDoc(doc(user('gestor'),p.replace('operationalSemesters/2026-S2','operationalMonths/2026-12'))));
+ await assertFails(updateDoc(doc(user('gestor'),p),{opinion:'x',...meta('gestor',2)}));
+ await assertFails(getDoc(doc(user('coord'),p)));
+});

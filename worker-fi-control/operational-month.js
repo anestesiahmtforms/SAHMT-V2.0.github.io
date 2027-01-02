@@ -1,10 +1,10 @@
-import {previousMonth,daysInMonth,monthSummary} from '../src/operational-month.js';
+import {operationalPeriod,previousMonth,daysInMonth,monthSummary} from '../src/operational-month.js';
 import {decodeFields,encodeFields} from '../worker-training/firestore.js';
 import {FI_PROJECTS} from './store.js';
 import {createFiServiceToken} from './identity.js';
 const database=a=>'https://firestore.googleapis.com/v1/projects/'+FI_PROJECTS[a]+'/databases/(default)/documents';
 const report=month=>database('FI')+'/operationalMonths/'+month;
-const validMonth=m=>/^20\d\d-(0[1-9]|1[012])$/.test(m)&&m>='2026-12';
+const validMonth=m=>/^20\d\d-(0[1-9]|1[012])$/.test(m)&&m>='2026-07';
 const options=token=>({headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
 const credential=(env,fetchImpl)=>createFiServiceToken({credentials:JSON.parse(env.FI_SERVICE_ACCOUNT_JSON),control:true,fetchImpl})();
 export async function collectMonth(month,access,fetchImpl=fetch){
@@ -30,10 +30,20 @@ export async function collectMonth(month,access,fetchImpl=fetch){
  ]);
  return monthSummary(month,{categories,contacts,schedules,events,vacations});
 }
+const semester=id=>database('FI')+'/operationalSemesters/'+id;
+export function monthWrites(result){
+ const month=result.month, field='m'+month.slice(5);
+ const data={summary:JSON.stringify(result),generatedAt:Date.now()};
+ const name=url=>url.slice(url.indexOf('projects/'));
+ return [
+  {update:{name:name(report(month)),fields:encodeFields(data)},currentDocument:{exists:false}},
+  {update:{name:name(semester(operationalPeriod(month))),fields:encodeFields({[field]:data.summary})},updateMask:{fieldPaths:[field]}}
+ ];
+}
 async function buildMonth(month,token,fetchImpl){
  const result=await collectMonth(month,()=>token,fetchImpl);
- const res=await fetchImpl(report(month)+'?currentDocument.exists=false',{...options(token),method:'PATCH',
-  body:JSON.stringify({fields:encodeFields({summary:JSON.stringify(result),generatedAt:Date.now()})})});
+ const res=await fetchImpl(database('FI')+':commit',{...options(token),method:'POST',
+  body:JSON.stringify({writes:monthWrites(result)})});
  if(!res.ok&&res.status!==409)throw Error('REPORT_WRITE_'+res.status);
  return result;
 }
@@ -50,21 +60,24 @@ export async function closeOperationalMonth(event,env,fetchImpl=fetch){
 export async function operationalReport(request,env,fetchImpl=fetch){
  const reply=(data,status)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','Access-Control-Allow-Origin':'https://anestesiahmtforms.github.io'}});
  try{
-  const month=new URL(request.url).searchParams.get('month');
+  const params=new URL(request.url).searchParams;
+  const period=params.get('semester'),month=params.get('month');
+  const allowed=period?!month&&/^20\d\d-S[12]$/.test(period)&&period>='2026-S2'&&period<=operationalPeriod(previousMonth()):validMonth(month)&&month<=previousMonth();
   const auth=request.headers.get('Authorization')||'';
-  if(env.FI_CONTROL_ENABLED!=='true'||!validMonth(month)||month>previousMonth()||!/^Bearer [^\s]+$/.test(auth))return reply({},403);
+  if(env.FI_CONTROL_ENABLED!=='true'||!allowed||!/^Bearer [^\s]+$/.test(auth))return reply({},403);
   // The caller's FB token must pass Firestore rules even for a missing attachment.
-  const name='projects/'+FI_PROJECTS.FB+'/databases/(default)/documents/managementAreas/area-gestao-operacional/operationalMonths/'+month;
+  const name='projects/'+FI_PROJECTS.FB+'/databases/(default)/documents/managementAreas/area-gestao-operacional/'+(period?'operationalSemesters/'+period:'operationalMonths/'+month);
   const check=await fetchImpl(database('FB')+':batchGet',{...options(auth.slice(7)),method:'POST',
    body:JSON.stringify({documents:[name],mask:{fieldPaths:['version']}})});
   if(!check.ok)return reply({},403);
   const rows=await check.json();
   if(rows.length!==1||rows[0].error||(rows[0].found?.name||rows[0].missing)!==name)return reply({},403);
   const token=await credential(env,fetchImpl);
-  const res=await fetchImpl(report(month),options(token));
+  const res=await fetchImpl(period?semester(period):report(month),options(token));
   if(res.status===404)return reply({pending:true},200);
   if(!res.ok)throw Error();
   const record=decodeFields((await res.json()).fields);
+  if(period)return reply({period,months:Object.keys(record).filter(k=>/^m[01][0-9]$/.test(k)).sort().map(k=>JSON.parse(record[k]))},200);
   return reply(JSON.parse(record.summary),200);
  }catch{return reply({},503);}
 }

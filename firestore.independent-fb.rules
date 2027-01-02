@@ -455,6 +455,22 @@ service cloud.firestore {
       function semesterYear(y) {
         return int(y) >= 2027;
       }
+      match /operationalSemesters/{period} {
+        function assignedQuality() {
+          let q=get(/databases/$(database)/documents/managementAreas/area-gestao-da-qualidade).data;
+          return q.active==true && managementFolderOpen_('area-gestao-da-qualidade') && programAssigned(q,'managerUids');
+        }
+        function validPeriod() {
+          return areaId=='area-gestao-operacional' && period.matches('^20[0-9]{2}-S[12]$') &&
+            programIdentity() && programArea().active==true && managementFolderOpen_(areaId);
+        }
+        function validOpinion(d) {
+          return programMeta(d) && d.keys().hasOnly(['updatedAt','updatedBy','version','opinion']) &&
+            d.opinion is string && d.opinion.size()>0 && d.opinion.size()<=1500;
+        }
+        allow get: if validPeriod() && (programAssigned(programArea(),'managerUids') || assignedQuality());
+        allow create, update: if validPeriod() && programAssigned(programArea(),'managerUids') && validOpinion(request.resource.data);
+      }
       match /operationalMonths/{month} {
         function operationalManager() {
           return areaId=='area-gestao-operacional' && month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$') &&

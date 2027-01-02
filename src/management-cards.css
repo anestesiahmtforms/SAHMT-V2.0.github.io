@@ -611,3 +611,9 @@ dialog.mp-picker::backdrop{background:#10293888}
 .mp-month .op-bars i{flex:1;border-radius:2px 2px 0 0}
 .mp-month .op-axis{display:flex;justify-content:space-between;font-size:12px}
 .mp-month td,.mp-month th{padding:4px;text-align:center;font-size:12px}
+
+.mp-month .op-track{height:9px;margin:5px 0 12px;background:#e4ebf0;border-radius:6px;overflow:hidden}
+.mp-month .op-track i{display:block;height:100%}
+.mp-month .op-caution{padding:10px;background:#fff2cd;color:#654207;border-radius:10px}
+.mp-month [data-semester] textarea{box-sizing:border-box;width:100%;min-height:110px}
+.mp-month [data-semester] section{overflow-wrap:anywhere}

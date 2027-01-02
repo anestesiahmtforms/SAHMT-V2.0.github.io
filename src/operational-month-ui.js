@@ -1,3 +1,4 @@
+import {mountSemester,unavailable} from './operational-semester-ui.js';
 import {previousMonth,daysInMonth} from './operational-month.js';
 import {prepareDocumentFile,documentBase64} from './document-image.js';
 const rate=(n,d)=>d?100*n/d:null;
@@ -17,6 +18,7 @@ export function chart(report){
  const per=(d,k)=>rate(d[k],k==='away'?d.team:d.scheduled);
  const analysis=[];
  const cards=metrics.map(([k,label,color])=>{
+  if(k!=='away'&&unavailable(month))return '<section><strong>'+label+' · S/R</strong><small>Sem eventos ativos disponíveis.</small></section>';
   const denom=sum(k==='away'?'team':'scheduled');
   const peak=days.filter(d=>d[k]>0).sort((a,b)=>per(b,k)-per(a,k)||b[k]-a[k])[0];
   if(peak){
@@ -30,7 +32,7 @@ export function chart(report){
   return '<section><strong>'+label+' · '+pct(rate(sum(k),denom))+'</strong><small>'+sum(k)+' de '+denom+' pessoas-dia</small>'+
    '<div class="op-bars" aria-hidden="true">'+bars+'</div><div class="op-axis"><span>Dia 1</span><span>15</span><span>'+days.length+'</span></div></section>';
  }).join('');
- const rows=days.map(d=>'<tr>'+[d.day,d.scheduled??'—',d.team,d.late??'—',d.covered??'—',d.away].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('');
+ const rows=days.map(d=>'<tr>'+[d.day,d.scheduled??'—',d.team,...(unavailable(month)&&d.scheduled?['S/R','S/R']:[d.late??'—',d.covered??'—']),d.away].map(n=>'<td>'+n+'</td>').join('')+'</tr>').join('');
  return '<h4>Equipe efetiva · '+month.slice(5)+'/'+month.slice(0,4)+'</h4><p>'+team+' efetivos com vínculo confirmado · '+(days.length-missing.length)+' dias com escala válida.</p>'+
   (missing.length?'<p>Sem escala efetiva confirmada nos dias '+missing.join(', ')+'. As faixas hachuradas indicam ausência de base.</p>':'')+
   cards+'<p>Base diária de 0 a 100%. Atrasos e substituições usam os efetivos escalados. Férias usam o total de efetivos. O percentual mensal divide a soma dos casos pela soma das bases diárias.</p>'+
@@ -43,21 +45,26 @@ async function readReport(month,user,signal){
  const {auth}=await import('./firebase-auth.js');
  const who=auth.currentUser;
  if(!who||who.uid!==user.uid||auth.app.options.projectId!=='sahmt-gestao-5ae66')throw Error();
- const res=await fetch('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/operational-month?month='+month,
+ const res=await fetch('https://sahmt-fi-control.sahmt-fi-948f8565.workers.dev/v1/operational-month?'+(month.includes('-S')?'semester=':'month=')+month,
   {method:'POST',headers:{Authorization:'Bearer '+await who.getIdToken()},cache:'no-store',redirect:'error',signal});
  if(!res.ok||who!==auth.currentUser)throw Error();
  const report=await res.json();
- if(!report.pending&&report.month!==month)throw Error();
+ if(!report.pending&&(report.period||report.month)!==month)throw Error();
  return report;
 }
-export function mountOperationalMonth(host,{store,user,current,signal,read=readReport}){
+export function mountOperationalMonth(host,{store,user,current,signal,read=readReport,reviewPeriod,lazy=false}){
  const latest=previousMonth();
- host.innerHTML='<label>Mês avaliado<input type="month" min="2026-12" max="'+latest+'" value="'+latest+'"></label>'+
+ const panel=document.createElement('div');
+ panel.dataset.semester='';
+ mountSemester(panel,{store,user,current,signal,read,chart,latest,reviewPeriod});
+ if(reviewPeriod){host.replaceChildren(panel);return;}
+ host.innerHTML='<h4>Relatório mensal e Enfermagem</h4><label>Mês avaliado<input type="month" min="2026-07" max="'+latest+'" value="'+latest+'"></label>'+
   '<button type="button" data-load>Consultar mês</button><div data-chart role="status"></div>'+
   '<section><h4>Início das cirurgias · Enfermagem</h4><p>Gráfico de atrasos e cancelamentos. Use somente imagem agregada, sem identificação de pacientes ou profissionais.</p>'+
   '<label>Enviar print ou colar com Ctrl+V<input type="file" accept="image/png,image/jpeg,image/webp"></label>'+
   '<div tabindex="0" data-paste>Selecione aqui para colar a imagem</div><img hidden alt="Gráfico de atrasos e cancelamentos de cirurgias">'+
   '<p data-note role="status"></p><button type="button" data-save disabled>Salvar print</button></section>';
+ host.prepend(panel);
  const q=s=>host.querySelector(s),month=q('[type=month]'),load=q('[data-load]'),file=q('[type=file]'),save=q('[data-save]'),image=q('img'),note=q('[data-note]'),body=q('[data-chart]');
  let before,preview,job,seq=0,saving=false,loaded;
  const valid=n=>n===seq&&current()&&!signal.aborted;
@@ -68,7 +75,7 @@ export function mountOperationalMonth(host,{store,user,current,signal,read=readR
   const n=++seq,m=month.value;
   job?.abort();job=new AbortController();
   before=null;preview=null;file.value='';file.disabled=save.disabled=true;show('');note.textContent='';
-  if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(m)||m<'2026-12'||m>latest){body.textContent='Escolha um mês já encerrado desde dezembro de 2026.';return;}
+  if(!/^20\d\d-(0[1-9]|1[0-2])$/.test(m)||m<'2026-07'||m>latest){body.textContent='Escolha um mês já encerrado desde julho de 2026.';return;}
   body.textContent='Consultando o relatório…';
   const key=path();store.refresh([key]);
   store.read(key).then(data=>{
@@ -112,5 +119,6 @@ export function mountOperationalMonth(host,{store,user,current,signal,read=readR
   body.textContent='Clique em Consultar mês para abrir o resultado salvo.';
  };
  load.onclick=refresh;
- void refresh();
+ file.disabled=true;
+ if(!lazy)void refresh();
 }

@@ -181,7 +181,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         '<p data-notice role="status"></p>'+
         line(twice()?'Resumo semestral':'Resumo anual',annualProgress(annual,row))+line(twice()?'Ação semestral':'Ação anual',row.title?row.title+' · '+statusOf(row):'Ação ainda não cadastrada')+previousRecord();
       case 'action':return (area.id==='area-gestao-operacional'&&area.managerUids?.includes(user.uid)?
-        '<details class="mp-month"><summary>Atrasos da Anestesia e gráficos da Enfermagem</summary><div data-monthly></div></details>':'')+(!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
+        '<details class="mp-month"><summary>Painel semestral · Atrasos da Anestesia e gráficos da Enfermagem</summary><div data-monthly></div></details>':'')+(!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
       case 'routine':return line(twice()?'Entrega semestral':'Entrega anual',dateLabel(row.due||due()))+
         (row.actionException||row.indicatorException?line('Acompanhamento trimestral',twice()?(first()?'Março e junho.':'Setembro e dezembro.'):'Março, junho e setembro. Encerramento em dezembro.'):'')+
         line('Reunião conjunta',meetingLabel(area.id,period.year,meeting))+
@@ -206,7 +206,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         const selector=reviewer()?'<label>Grupo avaliado<select name="assessmentArea">'+MANAGEMENT_AREA_SEED.map(a=>
           '<option value="'+esc(a.id)+'" '+(a.id===subject?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></label>':
           '<p>O gestor da Qualidade registra este parecer em Gestão da Qualidade → Avaliação da Gestão.</p>';
-        return selector+form('assessment',memo('opinion',twice()?'Parecer do '+half+'º semestre · '+period.year:'Parecer anual do gestor da Qualidade',annual[fieldKey()],'maxlength="1500"'),reviewer());
+        return selector+(assessing()&&subject==='area-gestao-operacional'?'<details class="mp-month"><summary>Escala e parecer operacional do período</summary><div data-monthly></div></details>':'')+form('assessment',memo('opinion',twice()?'Parecer do '+half+'º semestre · '+period.year:'Parecer anual do gestor da Qualidade',annual[fieldKey()],'maxlength="1500"'),reviewer());
       }
       default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+label(id,title)+sectionTag(id)+'</span></button>').join('')+'</nav>'+
         (legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'CONTEÚDO PREEXISTENTE'):'');
@@ -240,7 +240,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       const here=()=>active()&&host.isConnected&&area.managerUids?.includes(user.uid);
       try{
         const {mountOperationalMonth}=await import('./operational-month-ui.js');
-        if(here())mountOperationalMonth(host,{store,user,current:here,signal:listeners.signal});
+        if(here())mountOperationalMonth(host,{store,user,current:here,signal:listeners.signal,lazy:true,reviewPeriod:assessing()?period.year+'-S'+(twice()?half:2):null});
       }catch{if(here()){delete monthly.dataset.ready;host.textContent='Feche e reabra para tentar novamente.';}}
     });
   }
@@ -296,7 +296,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     return !!field&&field.value!==field.defaultValue;
   }
   function mayLeavePriority(){
-    const opinion=section==='assessment'&&root.querySelector('textarea[name="opinion"]');
+    const opinion=section==='assessment'?root.querySelector('textarea[name="opinion"]'):root.querySelector('[data-semester] textarea');
     if(opinion&&opinion.value!==opinion.defaultValue)return window.confirm('Descartar as alterações do parecer?');
     return !priorityChanged()||window.confirm('A prioridade de '+period.year+' tem alterações não salvas. Descartar essas alterações?');
   }

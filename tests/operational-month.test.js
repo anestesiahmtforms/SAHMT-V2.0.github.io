@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {monthSummary,previousMonth} from '../src/operational-month.js';
 import {chart} from '../src/operational-month-ui.js';
-import {operationalReport,closeOperationalMonth} from '../worker-fi-control/operational-month.js';
+import {monthWrites,operationalReport,closeOperationalMonth} from '../worker-fi-control/operational-month.js';
 import {reviewSubscriptions} from '../src/ane-management-reviews.js';
 import {chromium} from 'playwright';
 import {build} from 'esbuild';
@@ -61,7 +61,30 @@ test('gráfico e prévia do print no celular e computador com gravação simulad
    await page.locator('img').waitFor();await page.click('[data-save]');
    assert.deepEqual(await page.evaluate(()=>window.saved),['managementAreas/area-gestao-operacional/operationalMonths/2026-12','/9j/']);
    assert.equal(await page.locator('.op-bars').count(),3);
+   await page.evaluate(async report=>{
+    const store={read:async()=>({}),save:async(path,old,d)=>{window.op=[path,d.opinion];return d;}};
+    window.calls=0;
+    window.options={lazy:true,read:async id=>{window.calls++;return {period:id,months:[report]};},store,current:()=>true,signal:new AbortController().signal};
+    Monthly.mountOperationalMonth(document.querySelector('main'),window.options);
+   },report);
+   assert.equal(await page.evaluate(()=>window.calls),0);
+   await page.getByText('Consultar semestre',{exact:true}).click();
+   await page.locator('[data-semester] textarea').fill('Análise');
+   await page.getByText('Salvar parecer operacional').click();
+   assert.deepEqual(await page.evaluate(()=>window.op),['managementAreas/area-gestao-operacional/operationalSemesters/2026-S2','Análise']);
+   await page.evaluate(()=>Monthly.mountOperationalMonth(document.querySelector('main'),{...window.options,reviewPeriod:'2026-S2'}));
+   await page.getByText('Parecer ainda não registrado.').waitFor();
+   assert.equal(await page.locator('textarea,input[type=file]').count(),0);
    await page.close();
   }
  }finally{await browser.close();}
+});
+
+test('fechamento cria mês uma vez e altera só a coluna do semestre correspondente',()=>{
+ for(const [month,id] of [['2026-12','2026-S2'],['2027-01','2027-S1'],['2027-06','2027-S1'],['2027-07','2027-S2']]){
+  const [m,s]=monthWrites({month});
+  assert.equal(m.currentDocument.exists,false);
+  assert.ok(s.update.name.endsWith('/operationalSemesters/'+id));
+  assert.deepEqual(s.updateMask.fieldPaths,['m'+month.slice(5)]);
+ }
 });

@@ -52,3 +52,7 @@ export function monthSummary(month,{contacts,categories,schedules,events,vacatio
  }
  return {month,team:team.size,days};
 }
+
+export function operationalPeriod(month){
+ return month.slice(0,4)+'-S'+(month.slice(5)<='06'?1:2);
+}
