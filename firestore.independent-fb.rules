@@ -502,9 +502,12 @@ service cloud.firestore {
         }
         function validYearDoc(d) {
           return programYear(year) && programMeta(d) &&
-            d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','opinionS1','opinionS2','frequency']) &&
+            d.keys().hasOnly(['updatedAt','updatedBy','version','priority','extraPriorities','indicator','target','source','opinion','opinionS1','opinionS2','frequency']) &&
             d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
-            programText(d,'priority',20000) && programText(d,'indicator',160) && programText(d,'target',120) &&
+            programText(d,'priority',20000) &&
+            d.get('extraPriorities',[]) is list && d.get('extraPriorities',[]).size()<=1000 &&
+            d.get('extraPriorities',[]).join('').size()<=250000 &&
+            (d.get('extraPriorities',[]).size()==0 || d.get('priority','')!='') && programText(d,'indicator',160) && programText(d,'target',120) &&
             programLink(d,'source') && programText(d,'opinion',1500) && programText(d,'opinionS1',1500) && programText(d,'opinionS2',1500) &&
             (d.get('indicator','') != '' || (d.get('source','') == '' && d.get('target','') == ''));
         }

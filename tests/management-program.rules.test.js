@@ -31,6 +31,10 @@ test('O programa completo começa em 2026 e preserva as atribuições, as versõ
   const long=doc(manager,base+'/programYears/2029');
   await assertSucceeds(setDoc(long,{priority:'A'.repeat(20000),...meta('gestor',1)}));
   await assertFails(updateDoc(long,{priority:'A'.repeat(20001),...meta('gestor',2)}));
+  await assertSucceeds(updateDoc(long,{extraPriorities:['Segunda','Terceira'],...meta('gestor',2)}));
+  await assertFails(updateDoc(long,{extraPriorities:'texto',...meta('gestor',3)}));
+  await assertFails(updateDoc(long,{priority:'',...meta('gestor',3)}));
+  await assertFails(updateDoc(doc(user('equipe'),base+'/programYears/2029'),{extraPriorities:['Mudança'],...meta('equipe',3)}));
   await assertSucceeds(setDoc(ref,{priority:'Revisar documentos',...meta('gestor',1)}));
   assert.equal((await getDoc(ref)).data().priority,'Revisar documentos');
   await assertSucceeds(updateDoc(ref,{priority:'Concluir revisão',...meta('gestor',2)}));

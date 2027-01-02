@@ -102,7 +102,7 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
          assert.equal(await field.inputValue(),value);
        }
        if(section==='annual'){
-         const field=page.getByLabel('Prioridade do ano'),save=page.locator('[data-edit="annual"] button.primary-button');
+         const field=page.getByLabel('Prioridade 1'),save=page.locator('[data-edit="annual"] button.primary-button');
          const text=i===0?'Ação anual'.repeat(2000):'Prioridade da área '+i;
          await page.getByRole('button',{name:'Ano anterior'}).click();
          assert.equal(await page.getByRole('button',{name:'Ano anterior'}).isDisabled(),true);
@@ -126,6 +126,20 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
          await page.getByText('Prioridade de 2026 salva.',{exact:true}).waitFor();
          await page.locator('[data-program="refresh"]').click();
          assert.equal(await field.inputValue(),text);
+         if(i===2){
+           await page.getByText('Adicionar Prioridade 2',{exact:true}).click();
+           await page.getByLabel('Prioridade 2').fill('Rever horários');
+           await page.getByText('Adicionar Prioridade 3',{exact:true}).click();
+           await page.getByLabel('Prioridade 3').fill('Acompanhar indicadores');
+           await save.click();
+           await page.getByText('Prioridade de 2026 salva.',{exact:true}).waitFor();
+           await page.locator('[data-program="refresh"]').click();
+           assert.equal(await page.getByLabel('Prioridade 3').inputValue(),'Acompanhar indicadores');
+           await page.getByLabel('Prioridade 2').fill('');
+           await save.click();
+           await page.getByText('Prioridade de 2026 salva.',{exact:true}).waitFor();
+           assert.equal(await page.getByLabel('Prioridade 2').inputValue(),'Acompanhar indicadores');
+         }
          assert.equal(await page.locator('.mp-meta .mp-status').textContent(),'Prioridade definida');
          assert.match(await page.locator('.mp').innerText(),/Em planejamento/);
          await exercise.selectOption('2027');
