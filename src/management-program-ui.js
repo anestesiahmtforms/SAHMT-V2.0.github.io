@@ -190,7 +190,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         '<p data-notice role="status"></p>'+
         line(twice()?'Resumo semestral':'Resumo anual',annualProgress(annual,row))+line(twice()?'Ação semestral':'Ação anual',row.title?row.title+' · '+statusOf(row):'Ação ainda não cadastrada')+previousRecord();
       case 'action':return (area.id==='area-gestao-operacional'&&area.managerUids?.includes(user.uid)?
-        '<details class="mp-month"><summary>Painel semestral · Atrasos da Anestesia e gráficos da Enfermagem</summary><div data-monthly></div></details>':'')+(!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
+        '<details class="mp-month"><summary>Painel semestral · Escala da equipe e suspensões cirúrgicas</summary><div data-monthly></div></details>':'')+(!row.title&&write?'<p class="mp-tip">Defina a melhoria, o responsável e o prazo. Para concluir, selecione “Concluída” e registre o resultado.</p>':'')+actionForm()+exceptions()+quarter();
       case 'routine':return line(twice()?'Entrega semestral':'Entrega anual',dateLabel(row.due||due()))+
         (row.actionException||row.indicatorException?line('Acompanhamento trimestral',twice()?(first()?'Março e junho.':'Setembro e dezembro.'):'Março, junho e setembro. Encerramento em dezembro.'):'')+
         line('Reunião conjunta',meetingLabel(area.id,period.year,meeting))+

@@ -22,7 +22,7 @@ export function chart(report){
   const denom=sum(k==='away'?'team':'scheduled');
   const peak=days.filter(d=>d[k]>0).sort((a,b)=>per(b,k)-per(a,k)||b[k]-a[k])[0];
   if(peak){
-   const impact={late:'Verifique se a abertura das salas precisou de cobertura.',covered:'Revise as trocas de plantão e a continuidade da equipe.',away:'Confira se a reserva de pessoal comportou as ausências.'}[k];
+   const impact={late:'Verifique se foi necessário ajustar a distribuição da equipe ou a cobertura de plantões.',covered:'Revise as trocas de plantão e a continuidade da equipe.',away:'Confira se a reserva de pessoal comportou as ausências.'}[k];
    analysis.push('<li><b>'+label+' · dia '+peak.day+'</b> · '+pct(per(peak,k))+'. '+impact+'</li>');
   }
   const bars=days.map(d=>{
@@ -38,7 +38,7 @@ export function chart(report){
   cards+'<p>Base diária de 0 a 100%. Atrasos e substituições usam os efetivos escalados. Férias usam o total de efetivos. O percentual mensal divide a soma dos casos pela soma das bases diárias.</p>'+
   '<p>Cada efetivo conta uma vez por tipo e dia. Substituição indica o efetivo coberto. Férias reúnem eventos e períodos registrados, sem duplicação. As categorias podem coincidir.</p>'+
   '<h4>Possíveis impactos · picos diários</h4>'+(analysis.length?'<ul>'+analysis.join('')+'</ul>':'<p>Sem eventos confirmados na base disponível.</p>')+
-  '<p>Compare com os horários de início e cancelamentos da Enfermagem. Os registros da escala, isoladamente, não comprovam a causa de um atraso cirúrgico.</p>'+
+  '<p>Avalie os impactos das ausências e substituições na cobertura da escala. Analise separadamente as causas das suspensões pela Anestesiologia.</p>'+
   '<details><summary>Conferir contagens por dia</summary><div style="overflow:auto"><table><thead><tr><th>Dia</th><th>Escala</th><th>Equipe</th><th>Atrasos</th><th>Trocas</th><th>Férias</th></tr></thead><tbody>'+rows+'</tbody></table></div></details>';
 }
 async function readReport(month,user,signal){
@@ -58,11 +58,11 @@ export function mountOperationalMonth(host,{store,user,current,signal,read=readR
  panel.dataset.semester='';
  mountSemester(panel,{store,user,current,signal,read,chart,latest,reviewPeriod});
  if(reviewPeriod){host.replaceChildren(panel);return;}
- host.innerHTML='<h4>Relatório mensal e Enfermagem</h4><label>Mês avaliado<input type="month" min="2026-07" max="'+latest+'" value="'+latest+'"></label>'+
+ host.innerHTML='<h4>Relatório mensal da equipe</h4><label>Mês avaliado<input type="month" min="2026-07" max="'+latest+'" value="'+latest+'"></label>'+
   '<button type="button" data-load>Consultar mês</button><div data-chart role="status"></div>'+
-  '<section><h4>Início das cirurgias · Enfermagem</h4><p>Gráfico de atrasos e cancelamentos. Use somente imagem agregada, sem identificação de pacientes ou profissionais.</p>'+
+  '<section><h4>Suspensões pela Anestesiologia</h4><p>Anexe o gráfico de suspensões e suas causas, elaborado com a Enfermagem. Use somente imagem agregada, sem identificação de pacientes ou profissionais.</p>'+
   '<label>Enviar print ou colar com Ctrl+V<input type="file" accept="image/png,image/jpeg,image/webp"></label>'+
-  '<div tabindex="0" data-paste>Selecione aqui para colar a imagem</div><img hidden alt="Gráfico de atrasos e cancelamentos de cirurgias">'+
+  '<div tabindex="0" data-paste>Selecione aqui para colar a imagem</div><img hidden alt="Gráfico de suspensões pela Anestesiologia">'+
   '<p data-note role="status"></p><button type="button" data-save disabled>Salvar print</button></section>';
  host.prepend(panel);
  const q=s=>host.querySelector(s),month=q('[type=month]'),load=q('[data-load]'),file=q('[type=file]'),save=q('[data-save]'),image=q('img'),note=q('[data-note]'),body=q('[data-chart]');

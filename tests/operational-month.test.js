@@ -58,6 +58,8 @@ test('gráfico e prévia do print no celular e computador com gravação simulad
     data.items.add(new File([await new Promise(r=>canvas.toBlob(r))],'print.png',{type:'image/png'}));
     document.querySelector('[data-paste]').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,bubbles:true}));
    },report);
+   assert.doesNotMatch(await page.locator('main').innerText(),/início das cirurgias|abertura das salas|atraso cirúrgico/i);
+   assert.match(await page.locator('main').innerText(),/Suspensões pela Anestesiologia/);
    await page.locator('img').waitFor();await page.click('[data-save]');
    assert.deepEqual(await page.evaluate(()=>window.saved),['managementAreas/area-gestao-operacional/operationalMonths/2026-12','/9j/']);
    assert.equal(await page.locator('.op-bars').count(),3);

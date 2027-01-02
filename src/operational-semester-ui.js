@@ -36,7 +36,7 @@ export function semesterView(period,months,chart){
   html+='<section><h4>'+names[j]+'</h4>'+bars(r.days,unavailable(m))+'<details><summary>Gráficos diários e impactos</summary>'+rows.get(m)+'</details></section>';
  }
  return html+'<h4>Análise operacional</h4>'+(peak?'<p>Maior proporção de substituições em '+peak.text+'. Confira a continuidade da assistência e a passagem dos plantões.</p>':'')+
- '<p>Compare os picos diários com os horários e cancelamentos da Enfermagem antes de atribuir causas. As categorias podem coincidir.</p>';
+ '<p>Avalie a cobertura dos plantões nos dias com mais atrasos e ausências da equipe. As categorias podem coincidir.</p>';
 }
 
 export function mountSemester(host,{store,user,current,signal,read,chart,latest,reviewPeriod}){
