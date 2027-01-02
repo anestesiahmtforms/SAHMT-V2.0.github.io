@@ -63,6 +63,16 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      for(const section of sections){
        await page.locator('[data-program="'+section+'"]').evaluate(b=>b.click());
        await page.locator('.mp h3').first().waitFor();
+       if(section==='assessment'){
+         const field=page.locator('[name=opinion]');
+         assert.equal(await field.isEnabled(),i===4);
+         if(i===4){
+           await page.selectOption('[name=assessmentArea]','area-gestao-financeira');
+           await field.fill('Parecer sintético');
+           await page.locator('[data-edit=assessment] button.primary-button').click();
+           assert.equal(await page.evaluate(()=>window.data.get('managementAreas/area-gestao-financeira/programYears/2027')?.opinion),'Parecer sintético');
+         }
+       }
        if(section==='routine'&&await page.locator('.mp-activities').count()){
          assert.equal(await page.locator('.mp-activities h3').innerText(),'ATIVIDADES');
          assert.equal(await page.locator('.mp-activities [data-program=legacy]').textContent(),'DOCUMENTOS E TREINAMENTOS');

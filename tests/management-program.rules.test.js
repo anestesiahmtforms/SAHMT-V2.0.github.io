@@ -10,7 +10,7 @@ const path='managementAreas/'+id+'/programDeliveries/2027-S1';
 const user=(uid,verified=true)=>env.authenticatedContext(uid,{email_verified:verified,firebase:{sign_in_provider:'google.com'}}).firestore();
 const meta=(uid,version)=>({updatedBy:uid,updatedAt:serverTimestamp(),version});
 before(async()=>{
-  env=await initializeTestEnvironment({projectId:'demo-sahmt-program',firestore:{rules:await readFile('firestore.independent-fb.rules','utf8')}});
+  env=await initializeTestEnvironment({projectId:'demo-sahmt-program',firestore:{rules:await readFile(process.env.SAHMT_PROGRAM_RULES||'firestore.independent-fb.rules','utf8')}});
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async ctx=>{
     const db=ctx.firestore();
@@ -36,8 +36,8 @@ test('O programa completo começa em 2026 e preserva as atribuições, as versõ
   await assertFails(updateDoc(ref,{priority:'x'.repeat(501),...meta('gestor',3)}));
   await assertFails(updateDoc(ref,{priority:'Versão antiga',...meta('gestor',2)}));
   await assertSucceeds(updateDoc(ref,{indicator:'Indicador',frequency:'YEARLY',...meta('gestor',3)}));
-  await assertFails(updateDoc(ref,{opinion:'Parecer',...meta('gestor',4)}));
-  await assertSucceeds(updateDoc(doc(user('coord'),annual),{opinion:'Parecer',...meta('coord',4)}));
+  await assertSucceeds(updateDoc(ref,{opinion:'Parecer',...meta('gestor',4)}));
+  await assertFails(updateDoc(doc(user('coord'),annual),{opinion:'Outro',...meta('coord',5)}));
   await assertFails(setDoc(doc(manager,base+'/programYears/2025'),{priority:'Fora do período',...meta('gestor',1)}));
   const delivery=base+'/programDeliveries/2026-S2';
   const action={title:'Revisar documentos',owner:'Gestor',status:'Em andamento',due:'2026-12-31',result:'Inventário',num:3,den:4,measuredFor:'Indicador'};
@@ -127,8 +127,8 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
   await assertSucceeds(updateDoc(doc(manager,path),{result:'Concluído',status:'Concluída',completedBy:'gestor',completedAt:serverTimestamp(),...meta('gestor',4)}));
   await assertFails(updateDoc(doc(manager,path),{result:'Reescrito',...meta('gestor',5)}));
   const annual='managementAreas/'+id+'/programYears/2027';
-  await assertFails(setDoc(doc(manager,annual),{opinion:'Parecer',...meta('gestor',1)}));
-  await assertSucceeds(setDoc(doc(coord,annual),{opinion:'Parecer',...meta('coord',1)}));
+  await assertSucceeds(setDoc(doc(manager,annual),{opinion:'Parecer',...meta('gestor',1)}));
+  await assertFails(setDoc(doc(coord,annual),{opinion:'Outro',...meta('coord',2)}));
   await assertFails(updateDoc(doc(manager,annual),{frequency:'MONTHLY',...meta('gestor',2)}));
   await assertSucceeds(updateDoc(doc(manager,annual),{indicator:'Taxa',frequency:'YEARLY',...meta('gestor',2)}));
   const agenda='managementProgramMeetings/2027-06';
@@ -147,4 +147,25 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
   await assertFails(getDoc(doc(member,path)));
   await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'runtimePolicy/folders'),{schemaVersion:1,revision:1,disabled:['gestao/'+id]}));
   await assertFails(getDoc(doc(manager,path)));
+});
+
+test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso ao sair da função',async()=>{
+ const target='area-gestao-operacional',annual='managementAreas/'+target+'/programYears/2030';
+ const db=user('gestor'),ref=doc(db,annual);
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.firestore();
+  await setDoc(doc(db,'runtimePolicy/folders'),{schemaVersion:1,revision:1,disabled:[]});
+  await setDoc(doc(db,'managementAreas',target),{active:true,managerUids:['leitor'],memberUids:[]});
+  await updateDoc(doc(db,'managementAreas',id),{active:true,managerUids:['gestor']});
+ });
+ await assertFails(setDoc(doc(user('coord'),annual),{opinion:'Inválido',...meta('coord',1)}));
+ await assertFails(setDoc(doc(user('leitor'),annual),{opinion:'Inválido',...meta('leitor',1)}));
+ await assertSucceeds(setDoc(ref,{opinion:'Analisado',...meta('gestor',1)}));
+ await assertFails(updateDoc(ref,{opinion:'Alterado',priority:'Teste',...meta('gestor',2)}));
+ await assertFails(updateDoc(ref,{priority:'Teste',...meta('gestor',2)}));
+ await assertSucceeds(updateDoc(doc(user('leitor'),annual),{priority:'Meta',...meta('leitor',2)}));
+ await assertSucceeds(updateDoc(ref,{opinion:'Revisado',...meta('gestor',3)}));
+ assert.equal((await getDoc(ref)).data().priority,'Meta');
+ await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'managementAreas',id),{managerUids:[]}));
+ await assertFails(updateDoc(ref,{opinion:'Alterado',...meta('gestor',4)}));
 });

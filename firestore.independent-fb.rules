@@ -449,17 +449,29 @@ service cloud.firestore {
       allow get: if programIdentity() && resource.data.active == true && managementFolderOpen_(areaId) &&
         (programAssigned(resource.data,'managerUids') || (programEnabled() && programRead(resource.data)));
       match /programYears/{year} {
+        function qualityReviewer() {
+          let quality = get(/databases/$(database)/documents/managementAreas/area-gestao-da-qualidade).data;
+          return programIdentity() && quality.active == true && programAssigned(quality,'managerUids') &&
+            managementFolderOpen_('area-gestao-da-qualidade') && programArea().active == true &&
+            managementFolderOpen_(areaId) && programYear(year);
+        }
+        function yearAccess(d) {
+          let old = resource == null ? {} : resource.data;
+          let fields = d.diff(old).affectedKeys();
+          return fields.hasAny(['opinion'])
+            ? (fields.hasOnly(['opinion','updatedAt','updatedBy','version']) && qualityReviewer())
+            : programOpen(true);
+        }
         function validYearDoc(d) {
           return programYear(year) && programMeta(d) &&
             d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','frequency']) &&
             d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
             programText(d,'priority',500) && programText(d,'indicator',160) && programText(d,'target',120) &&
             programLink(d,'source') && programText(d,'opinion',1500) &&
-            (d.get('indicator','') != '' || (d.get('source','') == '' && d.get('target','') == '')) &&
-            (d.get('opinion','') == (resource == null ? '' : resource.data.get('opinion','')) || programCoord());
+            (d.get('indicator','') != '' || (d.get('source','') == '' && d.get('target','') == ''));
         }
-        allow get: if programOpen(false);
-        allow create, update: if programOpen(true) && validYearDoc(request.resource.data);
+        allow get: if programOpen(false) || qualityReviewer();
+        allow create, update: if validYearDoc(request.resource.data) && yearAccess(request.resource.data);
       }
       match /programDeliveries/{period} {
         function validAction(d,old,k,y) {

@@ -1,3 +1,4 @@
+import {MANAGEMENT_AREA_SEED} from './management-seed.js';
 import {attachYearPicker} from './year-picker.js';
 import {governanceIcon} from './governance-navigation.js';
 import {openAssignmentPicker} from './management-assignment-picker.js';
@@ -90,7 +91,11 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   const theme=programTheme(area.id);
   const active=()=>!closed&&current()&&root.isConnected;
   const valid=n=>active()&&epoch===n;
-  const year=()=>yearPath(area.id,period.year);
+  const reviewer=()=>area.id==='area-gestao-da-qualidade'&&area.active===true&&area.managerUids?.includes(user.uid);
+  let subject=area.id;
+  const assessing=()=>section==='assessment'&&reviewer();
+  const assessedName=()=>assessing()?MANAGEMENT_AREA_SEED.find(a=>a.id===subject)?.name:area.name;
+  const year=()=>yearPath(assessing()?subject:area.id,period.year);
   const delivery=()=>deliveryPath(area.id,periodKey(period.year));
   const agenda=()=>agendaPath(meetingKey(area.id,period.year));
   const dateBounds=(start='01-01')=> 'min="'+period.year+'-'+start+'" max="'+period.year+'-12-31"';
@@ -178,7 +183,12 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         form('minutes',field('minuteDate','Data da ata',row.minuteDate,'date',dateBounds())+memo('minuteDecision','Decisão',row.minuteDecision,'maxlength="800"')+field('minuteOwner','Responsável pela decisão',row.minuteOwner,'text','maxlength="160"'),write);
       case 'report':return '<div class="mp-report">'+safeReport()+'</div>'+button('present','APRESENTAR')+button('print','IMPRIMIR / PDF');
       case 'present':return '<div class="mp-report mp-slide">'+safeReport()+'</div>';
-      case 'assessment':return form('assessment',memo('opinion','Parecer anual da Coordenação (opcional)',annual.opinion,'maxlength="1500"'),coord);
+      case 'assessment':{
+        const selector=reviewer()?'<label>Grupo avaliado<select name="assessmentArea">'+MANAGEMENT_AREA_SEED.map(a=>
+          '<option value="'+esc(a.id)+'" '+(a.id===subject?'selected':'')+'>'+esc(a.name)+'</option>').join('')+'</select></label>':
+          '<p>O gestor da Qualidade registra este parecer em Gestão da Qualidade → Avaliação da Gestão.</p>';
+        return selector+form('assessment',memo('opinion','Parecer anual do gestor da Qualidade',annual.opinion,'maxlength="1500"'),reviewer());
+      }
       default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+label(id,title)+sectionTag(id)+'</span></button>').join('')+'</nav>'+
         (legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'CONTEÚDO PREEXISTENTE'):'');
     }
@@ -200,7 +210,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     }
     const presenting=section==='present';
     root.innerHTML='<div class="mp">'+(!presenting?selectPeriod(period)+
-      (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
+      (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(assessing()?assessedName():managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
       (sectionTitle()?'<h3>'+sectionTitle()+'</h3>':'')+body()+(section==='annual'?'':'<p data-notice role="status">'+esc(message)+'</p>')+(!presenting?button('refresh','Atualizar'):'')+'</div>';
     attachYearPicker(root.querySelector('.mp-period select[name="year"]'));
   }
@@ -209,6 +219,17 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     root.innerHTML='<p role="status">Carregando ficha…</p>';
     try{
       const includeYear=['','annual','indicator','action','assessment','report','present'].includes(section);
+      if(assessing()){
+        if(refresh){
+          await store.loadAreas([area],true);
+          if(!valid(n))return;
+          if(!reviewer())throw Error('Acesso indisponível.');
+          store.refresh([year()]);
+        }
+        const result=await store.read(year());
+        if(!valid(n))return;
+        annual=result;render();return;
+      }
       const paths=[includeYear&&year(),delivery(),agenda(),section==='annual'&&previousDeliveryPath(area.id,period.year)];
       if(refresh){
         await store.loadAreas([area],true);
@@ -220,7 +241,14 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         store.resolveNames?.([...(area.managerUids||[]),...(section==='identity'?area.memberUids||[]:[])],can('usersManage'))]);
       if(!valid(n))return;
       [annual,row,meeting,previous]=rows;area.programNames=rows[4];render();
-    }catch(e){if(valid(n))root.innerHTML='<p role="status">Não foi possível abrir a ficha. '+esc(e.message)+'</p>'+button('refresh','Tentar novamente')+(legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'CONTEÚDO PREEXISTENTE'):'');}
+    }catch(e){
+      if(valid(n)&&assessing()&&subject!==area.id){
+        subject=area.id;await load();
+        const notice=active()&&assessing()&&root.querySelector('[data-notice]');
+        if(notice)notice.textContent='Grupo indisponível. Voltamos à Gestão da Qualidade.';
+        return;
+      }
+      if(valid(n))root.innerHTML='<p role="status">Não foi possível abrir a ficha. '+esc(e.message)+'</p>'+button('refresh','Tentar novamente')+(legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'CONTEÚDO PREEXISTENTE'):'');}
   }
   async function checkLegacy() {
     if(section!=='routine'||!can('admin')||legacyStatus==='loading')return;
@@ -238,6 +266,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     return !!field&&field.value!==field.defaultValue;
   }
   function mayLeavePriority(){
+    const opinion=section==='assessment'&&root.querySelector('textarea[name="opinion"]');
+    if(opinion&&opinion.value!==opinion.defaultValue)return window.confirm('Descartar as alterações do parecer?');
     return !priorityChanged()||window.confirm('A prioridade de '+period.year+' tem alterações não salvas. Descartar essas alterações?');
   }
   function back(){
@@ -268,6 +298,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       e.target.closest('form').querySelector('.mp-suggestion')?.remove();
       return;
     }
+    if(cmd==='assessment')subject=area.id;
     previousSection=section;section=({start:'action',summary:'present',evidence:'action'})[cmd]||cmd;
     void load().then(()=>{
       if(!active()||section!=='action'||cmd!=='evidence')return;
@@ -278,8 +309,13 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   function change(e){
     if(!active())return;
     if(busy){
+      if(e.target.name==='assessmentArea')e.target.value=subject;
       if(e.target.name==='year')e.target.value=String(period.year);
       return;
+    }
+    if(e.target.name==='assessmentArea'&&assessing()){
+      if(!mayLeavePriority()||!MANAGEMENT_AREA_SEED.some(a=>a.id===e.target.value)){e.target.value=subject;return;}
+      subject=e.target.value;void load();return;
     }
     if(e.target.name==='status'){e.target.form.elements.result.required=e.target.value==='Concluída';return;}
     if(e.target.name!=='year'||!e.target.closest('.mp-period')||!programYears().includes(Number(e.target.value)))return;
@@ -303,6 +339,10 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         if(row.actionException)changes.quarterResult=values.quarterResult;
         if(row.indicatorException&&annual.indicator)Object.assign(changes,{quarterFor:annual.indicator,quarterNum:numberOrNull(values.num),quarterDen:numberOrNull(values.den)});
       }else if(['annual','indicator','assessment'].includes(kind)){
+        if(kind==='assessment'){
+          if(!assessing())return;
+          changes={opinion:values.opinion};
+        }
         path=year();before=annual;
         if(kind==='annual'){
           if(values.priority===(annual.priority||'')){
@@ -339,7 +379,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     finally{busy=false;}
   }
   const listeners=new AbortController(),opts={signal:listeners.signal};
-  const closeReader=bindProgramReader(root,{...opts,available:()=>active()&&!busy,context:()=>area.name+' · '+period.year});
+  const closeReader=bindProgramReader(root,{...opts,available:()=>active()&&!busy,context:()=>assessedName()+' · '+period.year});
   root.addEventListener('input',e=>{
     if(active()&&e.target.name==='priority')root.querySelector('[data-notice]').textContent=priorityChanged()?'Alterações ainda não salvas.':'';
   },opts);
