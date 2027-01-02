@@ -807,3 +807,21 @@ test('Drive confere código, alternativas, gabarito e não regrava conteúdo igu
  assert.equal(ops[0].insertText.text,'RESPOSTA CORRETA');assert.ok(ops[1].deleteContentRange);
  q.id='other';assert.throws(()=>plan(doc,[],[q]),/LAYOUT/);
 });
+
+test('Somente gestor ativo de Documentos e admin controlam pastas acessíveis',async()=>{
+ const {store,exec}=await setup();
+ const area='area-gestao-de-documentos';
+ const toggle=(uid,enabled,expectedVersion,path=['ROPs'])=>exec('SET_FOLDER_ACCESS',{path,enabled,expectedVersion},uid);
+ await assert.rejects(toggle('manager',false,0),e=>e.code==='FORBIDDEN');
+ store.seed('managementAreas',area,{active:true,managerUids:['manager']});
+ assert.equal((await exec('LIST',{folderControl:true},'manager')).canManageFolders,true);
+ await assert.rejects(toggle('participant',false,0),e=>e.code==='FORBIDDEN');
+ await assert.rejects(toggle('manager',false,0,['Documentos administrativos','Acesso restrito']),e=>e.code==='FORBIDDEN');
+ await toggle('manager',false,0);
+ const list=await exec('LIST',{folderControl:true},'manager');
+ assert.equal(list.trainings.length,0);assert.ok(list.folderPaths.some(path=>path[0]==='ROPs'));
+ await toggle('manager',true,1);
+ assert.equal((await exec('LIST',{},'participant')).trainings.length,1);
+ store.seed('managementAreas',area,{active:true,managerUids:[]});
+ await assert.rejects(toggle('manager',false,2),e=>e.code==='FORBIDDEN');
+});

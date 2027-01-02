@@ -594,3 +594,10 @@ dialog.mp-picker::backdrop{background:#10293888}
   .mp-dialog .mp-grid button svg {display:none}
   .mp-dialog .mp-grid button {justify-content:center;text-align:center}
 }
+
+/* Gestão de Documentos */
+.mp-dialog .management-area-dialog__body:has(.mp-activities) {display:grid;align-content:safe center}
+.mp-dialog #management-area-detail:has(.mp-activities) {width:100%;box-sizing:border-box;background:transparent}
+.mp-dialog .mp-activities section {margin:auto;width:min(100%,420px);box-sizing:border-box;padding:18px;border:1px solid #9ccacb;border-radius:20px;background:#f6fcfc;box-shadow:0 8px 20px #103a501a;text-align:center}
+.mp-dialog .mp-activities h3 {margin:0 0 14px;padding:12px;border-radius:14px;background:linear-gradient(110deg,#10334f,#006d71);color:white;text-align:center}
+.mp-dialog .mp-activities button[data-program=legacy] {display:block;width:100%;margin-top:16px;white-space:normal;background:#d6f3ed;color:#104c51;font-weight:800;padding:14px;border-radius:14px}

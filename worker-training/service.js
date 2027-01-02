@@ -271,13 +271,29 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
         documentSize(folderIndex);tx.set('htmlTrainingSettings','folderIndex',folderIndex);
         return {folderIndexReady:true,folderPaths:Object.values(entries)};
       }
+      let folderManager=false;
+      if(!admin(auth.profile)&&!auth.areaInactive&&(action==='SET_FOLDER_ACCESS'||action==='LIST'&&input.folderControl===true)){
+        const area=await tx.get('managementAreas','area-gestao-de-documentos');
+        folderManager=area?.active===true&&Array.isArray(area.managerUids)&&area.managerUids.includes(identity.uid);
+      }
+      const managerPaths=()=>folderManager&&validFolderIndex(auth.folderIndex)
+        ?Object.entries(auth.folderIndex.entries).filter(([id])=>{
+          const card=auth.folderIndex.cards?.[id];
+          return card&&canSeeCard(auth,card,identity.uid);
+        }).map(([,path])=>path):[];
       if(action==='SET_FOLDER_ACCESS'){
-        if(!admin(auth.profile))fail('FORBIDDEN',403);
+        if(!admin(auth.profile)&&!folderManager)fail('FORBIDDEN',403);
         if(!auth.folderPolicyValid)fail('TRAINING_FOLDER_POLICY_UNAVAILABLE',503);
         const path=input.path;
         if(!validTrainingFolderPath(path)||JSON.stringify(trainingAccessPath({folderPath:path}))!==JSON.stringify(path)||typeof input.enabled!=='boolean')fail('INVALID_INPUT');
         version(input.expectedVersion);
         if(input.expectedVersion!==auth.folderAccess.version)fail('VERSION_CONFLICT',409);
+        if(!admin(auth.profile)){
+          const visible=managerPaths().some(p=>path.length<=p.length&&path.every((part,i)=>part===p[i]));
+          const restricted=path[0]==='Documentos administrativos'&&path[1]==='Acesso restrito';
+          const standard=trainingFolderLevel([],path.slice(0,-1)).folders.some(f=>f.name===path.at(-1));
+          if(!visible&&(!standard||restricted&&!auth.groups.includes('RESTRICTED')))fail('FORBIDDEN',403);
+        }
         const blockedAncestor=input.enabled&&path.slice(0,-1).some((_,index)=>auth.folderAccess.disabled.includes(JSON.stringify(path.slice(0,index+1))));
         if((!input.enabled||blockedAncestor)&&!validFolderIndex(auth.folderIndex))fail('FOLDER_INDEX_REQUIRED',409);
         const key=JSON.stringify(path),disabled=new Set(auth.folderAccess.disabled);
@@ -340,8 +356,8 @@ export function createHtmlTrainingService({ store, syncDrive, readParticipation=
           return path[0]==='Documentos administrativos'&&path[1]==='Acesso restrito';
         });
         return { trainings: trainings.sort((a, b) => a.title.localeCompare(b.title)),inactiveTrainings,folderAccess:auth.folderAccess,
-          canManageFolders:admin(auth.profile),folderIndexReady:indexed,areaInactive:auth.areaInactive,restrictedNavigationAllowed,
-          folderPaths:admin(auth.profile)?[...entries.map(([,path])=>path),...disabledPaths]:[] };
+          canManageFolders:admin(auth.profile)||folderManager,folderIndexReady:indexed,areaInactive:auth.areaInactive,restrictedNavigationAllowed,
+          folderPaths:admin(auth.profile)?[...entries.map(([,path])=>path),...disabledPaths]:managerPaths() };
       }
       const trainingId = identifier(input.trainingId);
       assertIndexedRead(auth,trainingId);

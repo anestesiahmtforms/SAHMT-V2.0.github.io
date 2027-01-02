@@ -4227,7 +4227,7 @@ async function loadManagementAreaActivities(area, {peopleRecords=false}={}) {
       const [,,,required,trainingId]=(globalThis.location?.hash||'').split('/');
       cleanupDocumentTraining = mountHtmlTrainings(detail, {
         user:session.user,profile:session.profile,
-        showBiosafetyManual:true,
+        showBiosafetyManual:true,documentManager:session.accountMode!=='team'&&Array.isArray(area.managerUids)&&area.managerUids.includes(session.user.uid),
         activitySelection:session.user.emailVerified===true&&session.accountMode!=='team'&&can('admin')?activitySelectionFor(session.user,'TRAINING'):null,
         initialTrainingId:required==='required'&&trainingId?decodeURIComponent(trainingId):'',
         isAreaInactive:()=>typeof operationalFolderState==='function'&&operationalFolderState('gestao/'+area.id)==='inactive',

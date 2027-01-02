@@ -63,6 +63,10 @@ test('as 12 áreas no celular e no computador usam as dez funções e a mesma fi
      for(const section of sections){
        await page.locator('[data-program="'+section+'"]').evaluate(b=>b.click());
        await page.locator('.mp h3').first().waitFor();
+       if(section==='routine'&&await page.locator('.mp-activities').count()){
+         assert.equal(await page.locator('.mp-activities h3').innerText(),'ATIVIDADES');
+         assert.equal(await page.locator('.mp-activities [data-program=legacy]').textContent(),'DOCUMENTOS E TREINAMENTOS');
+       }
        if(section==='annual'){
          const field=page.getByLabel('Prioridade do ano'),save=page.locator('[data-edit="annual"] button.primary-button');
          const text='Prioridade da área '+i;

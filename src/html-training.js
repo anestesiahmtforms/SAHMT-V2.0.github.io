@@ -63,7 +63,7 @@ export async function createHtmlTrainingClient(user) {
 }
 
 /** Mount returns cleanup immediately, including while startup/auth is pending. */
-export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscribeFolderAccess:providedSubscription,initialTrainingId='',isAreaInactive=()=>false,onActivityExit=()=>{},activitySelection=null,showBiosafetyManual=false,loadBiosafetyManual=()=>import('./biosafety-manual.js')} = {}) {
+export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscribeFolderAccess:providedSubscription,initialTrainingId='',isAreaInactive=()=>false,onActivityExit=()=>{},activitySelection=null,documentManager=false,showBiosafetyManual=false,loadBiosafetyManual=()=>import('./biosafety-manual.js')} = {}) {
   const dialog=root.closest?.('dialog.management-area-dialog');
   const banner=dialog?root.ownerDocument.createElement('section'):null;
   if(banner){
@@ -84,6 +84,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   const stopReading=()=>{readingTracker?.cleanup();readingTracker=null;};
   const stopManual=()=>{manualCleanup?.();manualCleanup=null;};
   const accessAdmin=()=>isTrainingAdmin(profile)&&folderControlAvailable;
+  const folderOperator=()=>accessAdmin()||documentManager&&folderControlAvailable;
   const pathAllowed=path=>accessAdmin()||!areaInactive&&!isAreaInactive()&&trainingPathAllowed(folderAccess,path);
   const contentAllowed=training=>pathAllowed(trainingAccessPath(training));
   const folderInactive=path=>areaInactive||isAreaInactive()||!trainingPathAllowed(folderAccess,path);
@@ -96,8 +97,8 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   const canSelectActivity=training=>Boolean(activitySelection&&training?.status==='PUBLISHED'&&contentAllowed(training)&&!folderInactive(trainingAccessPath(training)));
   const navigationAllowed=path=>path[0]!=='Documentos administrativos'||path[1]!=='Acesso restrito'||accessAdmin()||restrictedNavigationAllowed;
   const folderLevel=()=>{
-    const level=trainingFolderLevel(accessAdmin()?[...catalog,...inactiveTrainings]:catalog.filter(contentAllowed),folderPath,accessAdmin()?folderPaths:[]);
-    const folders=level.folders.filter(folder=>navigationAllowed(folder.path)&&(accessAdmin()||!folderInactive(folder.path))).map(folder=>({...folder,materials:[]}));
+    const level=trainingFolderLevel(folderOperator()?[...catalog,...inactiveTrainings]:catalog.filter(contentAllowed),folderPath,folderOperator()?folderPaths:[]);
+    const folders=level.folders.filter(folder=>navigationAllowed(folder.path)&&(folderOperator()||!folderInactive(folder.path))).map(folder=>({...folder,materials:[]}));
     const byName=new Map(folders.map(folder=>[folder.name,folder]));
     for(const training of catalog){
       if(!canCheckProgress(training)&&!(accessAdmin()&&training.status==='PUBLISHED'&&folderInactive(trainingAccessPath(training))))continue;
@@ -223,7 +224,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
     if(mode==='catalog'){
       const titles={Protocolos:'PROTOCOLOS',Diretrizes:'DIRETRIZES',ROPs:'ROPs','Documentos administrativos':'Documentos Administrativos','Outros Documentos Institucionais':'OUTROS DOCUMENTOS INSTITUCIONAIS'};
       const title=folderPath.length>1?folderPath.at(-1):folderPath.length?(titles[folderPath[0]]||folderPath[0]):'GESTÃO DE DOCUMENTOS';
-      const activation=folderPath.length&&accessAdmin()?trainingFolderToggle(folderPath,true):'';
+      const activation=folderPath.length&&folderOperator()?trainingFolderToggle(folderPath,true):'';
       return `<header class="ht-head"><div><h2${titleTint(folderPath)}>${h(title)}</h2></div>${activation}${activitySelection&&!folderPath.length?button('cancel-activity','VOLTAR À CONVOCAÇÃO','class="ht-secondary"'):''}</header>`;
     }
     if(mode==='select-activity')return `<header class="ht-head"><div><h2${titleTint(trainingAccessPath(active))}>${h(active.title)}</h2></div>${button('back','VOLTAR','class="ht-secondary"')}</header>`;
@@ -239,7 +240,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
       const activity=folderActivity(folder);
       const caption=activity?folderCaption[activity.color]:folderInactive(folder.path)?'Pasta inativa':'Sem treinamento';
       const entry=folderButton(folder.path,`${book}<span class="ht-folder-copy"><strong>${h(folder.name)}</strong><small class="ht-folder-progress">${h(caption)}</small></span><span class="ht-folder-arrow" aria-hidden="true">›</span>`,`class="ht-folder ht-navigation-book" aria-label="${h(folder.name)}" aria-description="${h(folderInactive(folder.path)?'Pasta inativa':activity?.label||caption)}"${activity?` data-activity-state="${activity.color}"`:''}`);
-      if(!accessAdmin())return entry;
+      if(!folderOperator())return entry;
        return `<div class="ht-navigation-card">${entry}${trainingFolderToggle(folder.path)}</div>`;
     }).join('');
     const documents=visible.map(t=>contentAllowed(t)
@@ -352,7 +353,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
   }
   async function loadCatalog(options){
     resetCatalog(options);render();
-    const res=await call('LIST',{},revision);
+    const res=await call('LIST',documentManager?{folderControl:true}:{},revision);
     const access=res.folderAccess||initialTrainingFolderAccess;
     if(watchingPolicy&&access.version!==confirmedPolicy?.version)return;
     folderAccess=watchingPolicy?confirmedPolicy:access;
@@ -440,7 +441,7 @@ export function mountHtmlTrainings(root, {user,profile={},api:providedApi,subscr
         await call('BUILD_FOLDER_INDEX');await loadCatalog();return;
       }
       if(action==='toggle-folder'){
-        if(!accessAdmin())return;
+        if(!folderOperator())return;
         const path=JSON.parse(b.dataset.folder),enabled=b.dataset.enabled==='true';
         const result=await call('SET_FOLDER_ACCESS',{path,enabled,expectedVersion:folderAccess.version});
         if(!watchingPolicy){folderAccess=result.folderAccess;await loadCatalog();}

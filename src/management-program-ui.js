@@ -95,7 +95,9 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   const agenda=()=>agendaPath(meetingKey(area.id,period.year));
   const dateBounds=(start='01-01')=> 'min="'+period.year+'-'+start+'" max="'+period.year+'-12-31"';
   const ownerDefault=()=>area.managerUids?.length?personName(area,area.managerUids.includes(user.uid)?user.uid:area.managerUids[0],user)||'':'';
-  const sectionTitle=()=>programSections.find(s=>s[0]===section)?.[1];
+  const documents=area.id==='area-gestao-de-documentos';
+  const label=(id,title)=>documents&&id==='routine'?'ATIVIDADES':title;
+  const sectionTitle=()=>label(section,programSections.find(s=>s[0]===section)?.[1]);
   const safeReport=()=>'<h2>'+esc(area.name)+'</h2><p>Relatório anual · '+period.year+'</p><article>'+
     (row.status==='Concluída'?'':'<p>Parcial até '+dateLabel(today())+'</p>')+publishedSummary(area,row,annual)+'</article>';
   function previousRecord(){
@@ -159,7 +161,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'routine':return line('Entrega anual',dateLabel(row.due||deadline(period.year)))+
         (row.actionException||row.indicatorException?line('Acompanhamento trimestral','Março, junho e setembro. Encerramento em dezembro.'):'')+
         line('Reunião conjunta',meetingLabel(area.id,period.year,meeting))+
-        (legacyAvailable?button('legacy','Atividades e conteúdo preexistente'):can('admin')?
+        (legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'Atividades e conteúdo preexistente'):can('admin')?
           (legacyStatus==='empty'?'<p>Nenhuma atividade anterior encontrada.</p>':
           legacyStatus==='loading'?'<p>Consultando atividades…</p>':button('checkLegacy',legacyStatus==='failed'?'Falha ao consultar. Tentar novamente':'Consultar atividades anteriores')):'');
       case 'indicator':return form('indicator',field('indicator','Indicador anual opcional',annual.indicator,'text','maxlength="160"')+(!annual.indicator&&write?suggestion('suggestIndicator',theme[2],'Usar sugestão de indicador'):'')+
@@ -177,8 +179,8 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
       case 'report':return '<div class="mp-report">'+safeReport()+'</div>'+button('present','APRESENTAR')+button('print','IMPRIMIR / PDF');
       case 'present':return '<div class="mp-report mp-slide">'+safeReport()+'</div>';
       case 'assessment':return form('assessment',memo('opinion','Parecer anual da Coordenação (opcional)',annual.opinion,'maxlength="1500"'),coord);
-      default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+title+sectionTag(id)+'</span></button>').join('')+'</nav>'+
-        (legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'');
+      default:return '<nav class="mp-grid">'+programSections.map(([id,title,bg,ink,icon])=>'<button type="button" data-program="'+id+'" style="--mp-bg:'+bg+';--mp-ink:'+ink+'">'+governanceIcon(icon)+'<span>'+label(id,title)+sectionTag(id)+'</span></button>').join('')+'</nav>'+
+        (legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'CONTEÚDO PREEXISTENTE'):'');
     }
   }
   function overview(){
@@ -192,6 +194,10 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
   }
   function render(){
     if(!active())return;
+    if(documents&&section==='routine'){
+      root.innerHTML='<div class="mp mp-activities"><section aria-labelledby="mp-activities-title"><h3 id="mp-activities-title">ATIVIDADES</h3>'+body()+'</section></div>';
+      return;
+    }
     const presenting=section==='present';
     root.innerHTML='<div class="mp">'+(!presenting?selectPeriod(period)+
       (!section?'<details class="mp-summary"><summary>Resumo anual · '+statusTag(annualProgress(annual,row))+'</summary>'+overview()+'</details>':'<p class="mp-meta">'+esc(managers(area,user))+' · '+sectionTag(section)+'</p>'):'')+
@@ -214,7 +220,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
         store.resolveNames?.([...(area.managerUids||[]),...(section==='identity'?area.memberUids||[]:[])],can('usersManage'))]);
       if(!valid(n))return;
       [annual,row,meeting,previous]=rows;area.programNames=rows[4];render();
-    }catch(e){if(valid(n))root.innerHTML='<p role="status">Não foi possível abrir a ficha. '+esc(e.message)+'</p>'+button('refresh','Tentar novamente')+(legacyAvailable?button('legacy','CONTEÚDO PREEXISTENTE'):'');}
+    }catch(e){if(valid(n))root.innerHTML='<p role="status">Não foi possível abrir a ficha. '+esc(e.message)+'</p>'+button('refresh','Tentar novamente')+(legacyAvailable?button('legacy',documents?'DOCUMENTOS E TREINAMENTOS':'CONTEÚDO PREEXISTENTE'):'');}
   }
   async function checkLegacy() {
     if(section!=='routine'||!can('admin')||legacyStatus==='loading')return;
@@ -338,7 +344,7 @@ export function mountProgram(root,{area,profile,user,store,period,current,can,op
     if(active()&&e.target.name==='priority')root.querySelector('[data-notice]').textContent=priorityChanged()?'Alterações ainda não salvas.':'';
   },opts);
   root.addEventListener('click',click,opts);root.addEventListener('change',change,opts);root.addEventListener('submit',submit,opts);
-  legacyAvailable=area.id==='area-gestao-de-pessoas'||(can('admin')&&['area-gestao-de-documentos','area-coordenacao-clinica','area-gestao-de-equipamentos'].includes(area.id));
+  legacyAvailable=documents||area.id==='area-gestao-de-pessoas'||(can('admin')&&['area-coordenacao-clinica','area-gestao-de-equipamentos'].includes(area.id));
   void load();
   return Object.assign(()=>{closed=true;epoch++;listeners.abort();},{goBack:back});
 }
