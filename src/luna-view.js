@@ -2,6 +2,10 @@
 export const lunaView=`
 <style>
 #bubble:not([data-menu]) #fl-report{display:none}
+#review-alert{display:grid;gap:6px;text-align:left;width:100%;padding:9px;border-radius:12px;border:1px solid #87b6ca;background:#e7f4fb;color:#113858;font:700 13px/1.4 system-ui}
+#review-alert span{display:block;padding:6px;border-radius:8px;background:#d5f5e5;color:#074533}
+#review-alert span[data-pending]{background:#fff1c2;color:#604100}
+#review-alert[hidden]{display:none}
 #reminder-alert{width:100%;background:#edf6ff;border:1px solid #86b8ec;border-radius:12px;padding:8px;color:#123755;font-size:14px;font-weight:800}
 #reminder-alert span{display:block;padding:4px;border-radius:7px;margin-top:4px;color:white;background:#125ba5}
 #reminder-alert span[data-pending=true]{background:#b22132}
@@ -312,6 +316,7 @@ p{margin:12px 9px;overflow-wrap:anywhere;font-size:15px;line-height:1.46;font-we
 <section id="bubble" hidden aria-label="Dica da ANE">
 <header></header><button id="close" type="button" aria-label="Fechar dica">×</button>
 <div id="activity-body">
+<button type="button" id="review-alert" hidden></button>
 <button type="button" id="reminder-alert" hidden></button>
 <p role="status" aria-live="polite"></p>
 <button type="button" id="invite" aria-controls="personal" hidden>Vamos fazer agora?</button>

@@ -5926,6 +5926,14 @@ async function render() {
         openReminders:deployment.target!=='FB'&&featureEnabledForRoute('schedule',appFeatures)&&folderSwitches.automatic('operacao/escala')&&
           ['admin','scheduleRead','scheduleWrite','eventsRead','eventsWrite','checklistSign'].some(can)?
           (signal,alerts)=>{if(live())showRecentReminders({uid,signal,date:localDateKey(),alerts});}:undefined,
+        watchReviews:requestedRoute==='home'&&mode!=='team'&&deployment.target==='FA'&&deployment.externalManagementEnabled&&
+          featureEnabledForRoute('management',appFeatures)&&folderSwitches.automatic('gestao')?async(signal,notify)=>{
+           const current=()=>live()&&enabled()&&!signal.aborted&&folderSwitches.automatic('gestao');
+           const {watchManagementReviews}=await import('./ane-management-reviews.js');
+           if(current())await watchManagementReviews({signal,current,notify,year:localDateKey().slice(0,4),
+             allowed:id=>folderSwitches.automatic('gestao/'+id)});
+          }:undefined,
+        openReviews:()=>{if(live()&&enabled()&&currentRoute()==='home')void navigate('management');},
         reminderDate:()=>localDateKey(),
         readReminders:date=>readReminderAlerts(uid,date),
         openInbox:hasInbox?()=>{if(live()&&currentRoute()==='home')navigate('communications');}:undefined,

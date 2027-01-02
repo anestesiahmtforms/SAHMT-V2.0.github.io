@@ -168,11 +168,11 @@ test('o resumo distingue prioridade, execução, vencimento e conclusão',()=>{
 test('dez estados independentes e resumo por área e exercício',async()=>{
  for(const area of MANAGEMENT_AREA_SEED)for(const year of programYears()){
    const root={isConnected:true,addEventListener(){},querySelector(){return null;}};
-   const store={read:async path=>path.endsWith('/programYears/'+year)?{priority:'Qmentum',opinion:'Aprovado'}:{}};
+   const store={read:async path=>path.endsWith('/programYears/'+year)?{priority:'Qmentum',opinion:'Aprovado',opinionS1:'Sim',opinionS2:'Sim'}:{}};
    const close=mountProgram(root,{area:{...area,managerUids:['u'],active:true},profile:{role:'administrador_app'},user:{uid:'u'},store,period:{year},current:()=>true,can:()=>true});
    await new Promise(resolve=>setImmediate(resolve));
    const html=root.innerHTML;
-   assert.match(html,/Resumo anual · [^>]*>Em planejamento/);
+   assert.match(html,/Resumo (?:anual|semestral) · [^>]*>Em planejamento/);
    assert.doesNotMatch(html,/Sem planejamento/);
    const buttons=html.split('<nav class="mp-grid">')[1].split('</nav>')[0];
    assert.equal((buttons.match(/class="mp-status /g)||[]).length,10);

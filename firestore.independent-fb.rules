@@ -448,6 +448,9 @@ service cloud.firestore {
         request.auth.uid in resource.data.managerUids && managementFolderOpen_('');
       allow get: if programIdentity() && resource.data.active == true && managementFolderOpen_(areaId) &&
         (programAssigned(resource.data,'managerUids') || (programEnabled() && programRead(resource.data)));
+      function operationalSemester(y) {
+        return areaId == 'area-gestao-operacional' && int(y) >= 2027;
+      }
       match /programYears/{year} {
         function qualityReviewer() {
           let quality = get(/databases/$(database)/documents/managementAreas/area-gestao-da-qualidade).data;
@@ -458,16 +461,18 @@ service cloud.firestore {
         function yearAccess(d) {
           let old = resource == null ? {} : resource.data;
           let fields = d.diff(old).affectedKeys();
-          return fields.hasAny(['opinion'])
-            ? (fields.hasOnly(['opinion','updatedAt','updatedBy','version']) && qualityReviewer())
+          let reviews = fields.intersection(['opinion','opinionS1','opinionS2'].toSet());
+          return reviews.size()>0
+            ? (reviews.size()==1 && fields.hasOnly(['opinion','opinionS1','opinionS2','updatedAt','updatedBy','version']) &&
+               (operationalSemester(year) ? !reviews.hasAny(['opinion']) : reviews.hasOnly(['opinion'])) && qualityReviewer())
             : programOpen(true);
         }
         function validYearDoc(d) {
           return programYear(year) && programMeta(d) &&
-            d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','frequency']) &&
+            d.keys().hasOnly(['updatedAt','updatedBy','version','priority','indicator','target','source','opinion','opinionS1','opinionS2','frequency']) &&
             d.get('frequency','SEMIANNUAL') in ['SEMIANNUAL','YEARLY'] &&
             programText(d,'priority',500) && programText(d,'indicator',160) && programText(d,'target',120) &&
-            programLink(d,'source') && programText(d,'opinion',1500) &&
+            programLink(d,'source') && programText(d,'opinion',1500) && programText(d,'opinionS1',1500) && programText(d,'opinionS2',1500) &&
             (d.get('indicator','') != '' || (d.get('source','') == '' && d.get('target','') == ''));
         }
         allow get: if programOpen(false) || qualityReviewer();
@@ -478,7 +483,9 @@ service cloud.firestore {
           return k.hasOnly(['title','due','owner','status','result','decision','evidence','share','num','den','measuredFor',
               'publicTitle','publicResult','publicDecision','completedBy','completedAt']) &&
             programText(d,'title',240) && d.title.size()>0 && programText(d,'owner',160) && d.owner.size()>0 &&
-            programDate(d.due,y) && d.status in ['Planejada','Em andamento','Concluída'] &&
+            programDate(d.due,y) && (!operationalSemester(y) ||
+              (period == y+'-S1' ? d.due.matches('^[0-9]{4}-0[1-6]-.*$') : d.due.matches('^[0-9]{4}-(0[7-9]|1[0-2])-.*$'))) &&
+            d.status in ['Planejada','Em andamento','Concluída'] &&
             programText(d,'result',1800) && programText(d,'decision',600) && programLink(d,'evidence') &&
             d.get('share',false) is bool && programText(d,'measuredFor',160) && programNumber(d,'num') &&
             programNumber(d,'den') && (d.get('den',null)==null || d.den>=0) &&

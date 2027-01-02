@@ -70,7 +70,7 @@ function issueFor(el){
  }
  if(el.closest('.sahmt-year-alert'))return 'year';
 }
-export function mountLuna({uid,mode,route,active,available,controls,openInbox,openReminders,reminderDate,readReminders,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
+export function mountLuna({uid,mode,route,active,available,controls,openInbox,openReminders,reminderDate,readReminders,watchReviews,openReviews,search,activitySession,activityScope,returnHome,request,readSummary,readMaintenance,readActivities,personal,retrySources,reloadHomeOccurrences,refreshOccurrences,previewAllowed,previewActivity,previewOccurrences}){
  const key=uid+'|'+mode;
  if(!sessions.has(key))sessions.set(key,{seen:new Set(),tips:new Map(),positions:new Map()});
  const prefs=sessions.get(key);
@@ -574,6 +574,61 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
    try{void Promise.resolve(retrySources?.()).catch(()=>{});}catch{}
   }
  };
+ const reviewAlert=find('#review-alert');
+ let reviewJob,reviewData;
+ const reviewTitle='ANE · Avaliação da Gestão';
+ function stopReviews(){
+  reviewJob?.abort();reviewJob=null;reviewData=null;reviewAlert.hidden=true;
+  if(find('header').textContent===reviewTitle&&!panel.hidden)close();
+ }
+ signal.addEventListener('abort',stopReviews,{once:true});
+ function startReviews(){
+  if(!watchReviews||reviewJob||!homeScreen()||trial)return;
+  const job=reviewJob=new AbortController();
+  Promise.resolve(watchReviews(job.signal,data=>{
+   if(job.signal.aborted||!valid()||!available())return;
+   const stamp=JSON.stringify([reminderDate?.(),data?.pending]);
+   const pending=prefs.reviewStamp===stamp?[]:data?.pending||[];
+   reviewData=pending.length||data?.published.length?{...data,stamp,pending}:null;
+   if(!reviewData){
+    reviewAlert.hidden=true;
+    if(!panel.hidden&&find('header').textContent===reviewTitle)close();
+   }
+   scheduleInvitations();
+  })).catch(()=>{});
+ }
+ function acknowledgeReviews(){
+  if(!reviewData||reviewAlert.hidden)return;
+  if(reviewData.pending.length)prefs.reviewStamp=reviewData.stamp;
+  reviewData.acknowledge();
+  reviewData=null;reviewAlert.hidden=true;
+ }
+ function presentReviews(){
+  if(!reviewData||!valid()||!available()||!homeScreen()||trial||document.hidden||
+    document.querySelector('[data-obligation-banner][data-blocking=true]')||
+    document.activeElement?.matches('input,textarea,select')||
+    !panel.hidden&&![reviewTitle,'ANE · Atividades pendentes','ANE · Meus Lembretes'].includes(find('header').textContent))return;
+  const {pending,published,year}=reviewData;
+  if(panel.hidden){
+   close();tone(pending.length?'yellow':'green');
+   find('header').textContent=reviewTitle;
+   panel.setAttribute('aria-label','Avaliação da Gestão');
+   panel.dataset.queue='';find('p').textContent='';
+   status.hidden=more.hidden=review.hidden=true;
+   panel.hidden=false;mascot.setAttribute('aria-expanded','true');autoStatus=true;
+  }
+  reviewAlert.textContent='Avaliação da Gestão · '+year;
+  for(const [names,label] of [[published,'Parecer registrado'],[pending,'Aguardando seu parecer']]){
+   if(!names.length)continue;
+   const line=document.createElement('span');
+   line.toggleAttribute('data-pending',names===pending);
+   line.textContent=label+' · '+names.join(' • ');
+   reviewAlert.append(line);
+  }
+  reviewAlert.append('Abrir Grupos de Gestão');
+  reviewAlert.hidden=false;position();
+ }
+ reviewAlert.onclick=()=>{if(valid()&&available()){dismiss();openReviews?.();}};
  const reminderAlert=find('#reminder-alert');
  let upcoming,loadingDay,retryAfter=0;
  function requestUpcoming(){
@@ -632,8 +687,8 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
   invitations=setTimeout(()=>{
    if(!valid()||!available()||document.hidden||!host.isConnected||!current)return;
    if(waitForFooter())return;
-   requestUpcoming();
-   queueMicrotask(presentUpcoming);
+   requestUpcoming();startReviews();
+   queueMicrotask(presentUpcoming);queueMicrotask(presentReviews);
    const snapshot=mine();
    const items=snapshot?.items?.filter(actionable)||[];
    const alert=situation({...snapshot,items}),rows=alert.rows;
@@ -694,6 +749,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
   delete host.dataset.pendingAlert;
   bankJob?.abort();bankJob=null;bankReady=null;bank=null;
   maintenanceJob?.abort();maintenanceJob=null;
+  reviewAlert.hidden=true;
   reminderAlert.hidden=true;
   find('#my-reminders').hidden=true;
   delete panel.dataset.menu;
@@ -953,7 +1009,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
  });
  observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open','aria-invalid','data-blocking',...pendingAttributes]});
  document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)return;
+  if(document.hidden){stopReviews();return;}
   const resume=homeScreen();
   sync();
   if(!signal.aborted){
@@ -988,6 +1044,7 @@ export function mountLuna({uid,mode,route,active,available,controls,openInbox,op
  panel.addEventListener('pointerdown',()=>{autoStatus=false;},{signal});
  panel.onfocusin=()=>{autoStatus=false;};
  function dismiss(){
+  acknowledgeReviews();
   if(!reminderAlert.hidden)upcoming=null;
   const wasMaintenance=panel.hasAttribute('data-maintenance');
   const pending=find('header').textContent==='ANE · Atividades pendentes';

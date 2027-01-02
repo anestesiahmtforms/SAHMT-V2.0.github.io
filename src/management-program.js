@@ -34,8 +34,10 @@ export function initialPeriod(date = today()) {
   const years=programYears();
   return {year:Math.min(years.at(-1),Math.max(years[0],Number(date.slice(0,4))))};
 }
-// O FB aceita apenas os identificadores originais. A ficha de fechamento
-// serve ao ano inteiro, inclusive antes de julho. A anterior é só para consulta.
+// A entrega anual existente permanece em S2. Operações passa a usar os dois períodos.
+export const semiannual=(id,year)=>id==='area-gestao-operacional'&&Number(year)>=2027;
+export const currentHalf=(date=today())=>Number(date.slice(5,7))<=6?1:2;
+export const opinionField=(id,year,half)=>semiannual(id,year)?'opinionS'+half:'opinion';
 export const periodKey = year => year+'-S2';
 export const previousDeliveryPath = (id,year) => deliveryPath(id,year+'-S1');
 export const deadline = year => year+'-12-31';

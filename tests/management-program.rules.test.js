@@ -150,7 +150,7 @@ test('perfil, vínculo, dados restritos e período são validados no servidor',a
 });
 
 test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso ao sair da função',async()=>{
- const target='area-gestao-operacional',annual='managementAreas/'+target+'/programYears/2030';
+ const target='area-gestao-de-equipamentos',annual='managementAreas/'+target+'/programYears/2030';
  const db=user('gestor'),ref=doc(db,annual);
  await env.withSecurityRulesDisabled(async ctx=>{
   const db=ctx.firestore();
@@ -166,6 +166,21 @@ test('Qualidade só altera o parecer anual de outro grupo ativo e perde acesso a
  await assertSucceeds(updateDoc(doc(user('leitor'),annual),{priority:'Meta',...meta('leitor',2)}));
  await assertSucceeds(updateDoc(ref,{opinion:'Revisado',...meta('gestor',3)}));
  assert.equal((await getDoc(ref)).data().priority,'Meta');
+ const op='managementAreas/area-gestao-operacional';
+ await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),op),{active:true,managerUids:['leitor']}));
+ const assessment=doc(db,op+'/programYears/2027');
+ await assertFails(setDoc(assessment,{opinion:'Anual',...meta('gestor',1)}));
+ await assertFails(setDoc(doc(user('leitor'),op+'/programYears/2027'),{opinionS1:'Parecer',...meta('leitor',1)}));
+ await assertSucceeds(setDoc(assessment,{opinionS1:'Primeiro',...meta('gestor',1)}));
+ await assertSucceeds(updateDoc(assessment,{opinionS2:'Segundo',...meta('gestor',2)}));
+ assert.equal((await getDoc(assessment)).data().opinionS1,'Primeiro');
+ await assertFails(updateDoc(ref,{opinionS1:'Teste',...meta('gestor',4)}));
+ for(const half of [1,2]){
+  const path=doc(user('leitor'),op+'/programDeliveries/2027-S'+half);
+  const action={title:'Objetivo',owner:'Gestor',status:'Planejada',...meta('leitor',1)};
+  await assertFails(setDoc(path,{...action,due:half===1?'2027-07-01':'2027-06-30'}));
+  await assertSucceeds(setDoc(path,{...action,due:half===1?'2027-06-30':'2027-12-31'}));
+ }
  await env.withSecurityRulesDisabled(async ctx=>updateDoc(doc(ctx.firestore(),'managementAreas',id),{managerUids:[]}));
  await assertFails(updateDoc(ref,{opinion:'Alterado',...meta('gestor',4)}));
 });
