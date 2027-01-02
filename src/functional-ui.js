@@ -690,6 +690,7 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
   }
 
   async function fetchResult(year,{refresh=false}={}) {
+    if(refresh&&detailDialog.querySelector('[data-admin-professional]'))return;
     const key=openSource, ticket=++resultRequest,subjectUid=selection||uid;
     const current=()=>ownSession()&&operationalContentAllowed(sourceFolders[key])&&detailDialog.open&&openSource===key&&resultRequest===ticket&&(selection||uid)===subjectUid;
     const body=detailDialog.querySelector('[data-fk-detail-body]');
@@ -701,6 +702,10 @@ export async function mountFunctionalModule(root, {uid, displayName = '', faAuth
       if(current()){
         const markup=renderFunctionalResult(key,result);
         if(output.innerHTML!==markup)output.innerHTML=markup;
+        if(key==='professionalRegistration'&&administrator&&subjectUid!==uid&&result.record&&result.canAdminEdit){
+          const {mountProfessionalEditor}=await import('./admin-professional-editor.js');
+          if(current())mountProfessionalEditor(output,{uid,record:result.record,current,reload:()=>fetchResult(year)});
+        }
       }
     }catch(error){
       if(!current())return;

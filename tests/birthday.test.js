@@ -246,3 +246,32 @@ test('Private praise requires exact account, team mode and valid time',async()=>
   assert.deepEqual(await privateTeamCard(db,actor,time,mode),{card:null,birthday:null});
  }
 });
+
+test('contato de aniversário isolado por UID, com versão, restauração e acesso administrativo',async()=>{
+ const store=communityCardStore(),now=Date.parse('2026-12-16T15:00:00Z');
+ for(const uid of ['a','b']){
+  store.seed('users',uid,profile(uid));
+  store.seed('professionalRegistrations',uid+'_'+REGISTRATION_CYCLE,{uid,email:profile(uid).email,cycle:REGISTRATION_CYCLE,
+   answers:{fullName:'Pessoa '+uid,birthDate:'1991-12-16',phone:'31999990000'}});
+ }
+ const feed=await todayCardFeed(store,now);
+ const [first,second]=feed.birthdayCard.recipients;
+ const path='/v1/professional-registration', identity={...profile('a'),emailVerified:true,provider:'google.com'};
+ const handler=createFcRegistrationHandler({verify:async()=>identity,build:()=>({store})});
+ const call=(action,input)=>handler(new Request('https://example.org'+path,{method:'POST',
+  headers:{Origin:'https://anestesiahmtforms.github.io','Content-Type':'application/json'},
+  body:JSON.stringify({action,input})}),{FC_BIRTHDAYS_ENABLED:'true'},path);
+ const save=(phone,expectedVersion=0)=>call('BIRTHDAY_CONTACT_SAVE',{uid:'a',phone,expectedVersion});
+ assert.equal((await save('31999990001')).status,403);
+ assert.equal((await call('BIRTHDAY_CONTACT',{uid:'a'})).status,403);
+ store.seed('users','a',{...profile('a'),permissions:{admin:true}});
+ assert.equal((await save('123')).status,422);
+ assert.equal((await save('(31) 99999-0001')).status,200);
+ assert.equal((await save('31999990002')).status,409);
+ assert.equal((await (await call('BIRTHDAY_CONTACT',{uid:'a'})).json()).phone,'5531999990001');
+ assert.equal((await birthdayWhatsApp(store,first.token,now)).phone,'5531999990001');
+ assert.equal((await birthdayWhatsApp(store,second.token,now)).phone,'5531999990000');
+ assert.doesNotMatch(JSON.stringify(await todayCardFeed(store,now)),/31999990001/);
+ assert.equal((await save('',1)).status,200);
+ assert.equal((await birthdayWhatsApp(store,first.token,now)).phone,'5531999990000');
+});

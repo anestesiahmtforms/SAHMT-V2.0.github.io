@@ -144,9 +144,12 @@ function normalizeLattesLink(link){
  error('REGISTRATION_INVALID_LATTES');
 }
 export function validCpf(value){const v=String(value).replace(/\D/g,'');if(!/^\d{11}$/.test(v)||/^(\d)\1{10}$/.test(v))return false;return [9,10].every(n=>{const sum=[...v.slice(0,n)].reduce((s,d,i)=>s+Number(d)*(n+1-i),0);return (sum*10%11)%10===Number(v[n]);});}
+export function professionalRecordFields(answers,compact=false){
+ return compact?RESIDENT_PROFESSIONAL_FIELDS:[legacyProfessionalFields,previousProfessionalFields,combinedFiliationFields,PROFESSIONAL_FIELDS][professionalSchemaVersion(answers)-1];
+}
 export function validateProfessionalAnswers(input,{compact=false}={}){
  if(!input||typeof input!=='object'||Array.isArray(input))error('REGISTRATION_INVALID_INPUT');
- const fields=compact?RESIDENT_PROFESSIONAL_FIELDS:[legacyProfessionalFields,previousProfessionalFields,combinedFiliationFields,PROFESSIONAL_FIELDS][professionalSchemaVersion(input)-1];
+ const fields=professionalRecordFields(input,compact);
  if(Object.keys(input).some(key=>!fields.some(field=>field.id===key)))error('REGISTRATION_INVALID_INPUT');
  const out={};
  for(const field of fields){

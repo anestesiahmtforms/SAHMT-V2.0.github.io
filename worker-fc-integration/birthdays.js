@@ -131,7 +131,7 @@ export async function birthdayAdminSummary(store,now=Date.now()){
   }
   const upcoming=[...groups].sort(([a],[b])=>a.localeCompare(b)).slice(0,30)
    .map(([date,names])=>({date,names:names.sort((a,b)=>a.localeCompare(b,'pt-BR'))}));
-  return {today,settings:birthdaySettings(state),upcoming,
+  return {canEditBirthdayPhone:true,today,settings:birthdaySettings(state),upcoming,
    roster:roster.map(({uid,name})=>({uid,name})),manualCard:adminCardSummary(state?.manualCard)};
  });
 }
@@ -222,6 +222,31 @@ export async function manualCardWhatsApp(store,input,now=Date.now()){
  });
 }
 
+export async function birthdayContact(store,input,actor,save=false,now=Date.now()){
+ const {uid,phone,expectedVersion}=input;
+ if(!validUid(uid)||Object.keys(input).length!==(save?3:1)||
+    (save&&(!Number.isSafeInteger(expectedVersion)||expectedVersion<0||typeof phone!=='string'||
+     (phone!==''&&(!/^\+?[0-9 ().-]{10,24}$/.test(phone)||!/^55[1-9]\d9\d{8}$/.test(whatsappNumber(phone)))))))
+  fail('REGISTRATION_INVALID_PHONE',422);
+ return store.transaction(async tx=>{
+  const [user,record,state]=await Promise.all([tx.get('users',uid),
+   tx.get('professionalRegistrations',uid+'_'+REGISTRATION_CYCLE),tx.get(stateCollection,stateId)]);
+  if(!user?.active||!user.access||user.uid!==uid||record?.uid!==uid||record.cycle!==REGISTRATION_CYCLE||
+     !email(user.email)||email(user.email)!==email(record.email)||!validDate(record.answers?.birthDate)||
+     isSystemOwnerEmail(user.email)||isObligationBannerExempt(user.email))throw unavailable();
+  const key='user_'+uid,contacts=state?.birthdayContacts||{},entry=contacts[key];
+  const version=entry?.version||0;
+  let override=entry?.phone||'';
+  if(save){
+   if(version!==expectedVersion)fail('REGISTRATION_BIRTHDAY_CONFLICT',409);
+   override=whatsappNumber(phone);
+   tx.set(stateCollection,stateId,{...state,birthdayContacts:{...contacts,
+    [key]:{phone:override,version:version+1,updatedBy:actor.uid,updatedAt:now}}});
+  }
+  return {uid,version:save?version+1:version,custom:Boolean(override),phone:override||whatsappNumber(record.answers.phone)};
+ });
+}
+
 export async function birthdayWhatsApp(store,token,now=Date.now()){
  const {day,open}=birthdayTime(now);
  if(!open||typeof token!=='string'||!/^[-\w]{16,64}$/.test(token))throw unavailable();
@@ -241,6 +266,7 @@ export async function birthdayWhatsApp(store,token,now=Date.now()){
      user?.uid!==person.uid||user.active!==true||user.access!==true||!address||email(user.email)!==address||
      !validDate(birth)||birth.slice(5)!==day.slice(5)||birth>day||
      typeof name!=='string'||name.trim()!==person.name)throw unavailable();
-  return {day,name:person.name,phone:whatsappNumber(registration.answers?.phone)};
+  const custom=notice.birthdayContacts?.['user_'+person.uid]?.phone;
+  return {day,name:person.name,phone:whatsappNumber(custom||registration.answers?.phone)};
  });
 }

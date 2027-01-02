@@ -364,3 +364,33 @@ test('the designated institutional profiles open only their assigned registratio
   await assert.rejects(surveys.execute('BOOTSTRAP',{...request,survey:'climate'},actor),{code:'SURVEY_FORBIDDEN'});
  }
 });
+
+test('administração altera só campos profissionais válidos, preservando autoria, anexos e versão',async()=>{
+ const store=await fixture(),service=createProfessionalRegistrationService({store});
+ const manager={...identity,uid:'manager',email:'manager@example.org'};
+ const profile={uid:manager.uid,email:manager.email,active:true,access:true};
+ store.seed('users',manager.uid,profile);
+ const {record}=await service.execute('SAVE',{answers:professionalAnswers(),expectedVersion:0,truth:true},identity);
+ const change=changes=>service.execute('ADMIN_SAVE',{uid:identity.uid,expectedVersion:record.version,changes},manager);
+ await assert.rejects(change({phone:'31999990001'}),{status:403});
+ store.seed('users',manager.uid,{...profile,permissions:{admin:true}});
+ await assert.rejects(change({email:'x@example.org'}),{code:'REGISTRATION_INVALID_INPUT'});
+ await assert.rejects(change({phone:'abc'}),{code:'REGISTRATION_INVALID_PHONE'});
+ const {record:saved}=await change({phone:'31999990001'});
+ assert.deepEqual(saved.answers,{...record.answers,phone:'31999990001'});
+ assert.equal(saved.uid,identity.uid);
+ assert.equal(saved.version,record.version+1);
+ assert.equal(saved.lastAdminEdit.uid,manager.uid);
+ await assert.rejects(change({phone:'31999990002'}),{status:409});
+});
+
+test('edição administrativa mantém o formulário reduzido de residentes',async()=>{
+ const store=await fixture('RESIDENTE_2'),service=createProfessionalRegistrationService({store});
+ const values=professionalAnswers(),answers=Object.fromEntries(RESIDENT_PROFESSIONAL_FIELDS.map(({id})=>[id,values[id]]));
+ const {record}=await service.execute('SAVE',{answers,expectedVersion:0,truth:true},identity);
+ const manager={...identity,uid:'manager',email:'manager@example.org'};
+ store.seed('users',manager.uid,{...manager,active:true,access:true,role:'administrador_app'});
+ const {record:updated}=await service.execute('ADMIN_SAVE',{uid:identity.uid,expectedVersion:record.version,changes:{phone:'(31) 99999-0001'}},manager);
+ assert.deepEqual(updated.answers,{...record.answers,phone:'(31) 99999-0001'});
+ assert.equal(updated.formVariant,'resident');
+});

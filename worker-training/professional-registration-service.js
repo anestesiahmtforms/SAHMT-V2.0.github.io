@@ -1,4 +1,4 @@
-import {validateProfessionalAnswers,legacyProfessionalAnswers,professionalSchemaVersion,REGISTRATION_CYCLE} from '../src/registration-domain.js';
+import {professionalRecordFields,validateProfessionalAnswers,legacyProfessionalAnswers,professionalSchemaVersion,REGISTRATION_CYCLE} from '../src/registration-domain.js';
 import {assignedInstitutionalGroup,institutionalAssignmentKey,registrationMailboxAllowed,researchGroup} from '../src/institutional-group.js';
 import {assertFolderReadable} from '../server/folder-read-policy.js';
 import {SURVEY_ACTIVITIES,registrationConvocationAffiliation,registrationConvocationScope} from '../communication/obligations.js';
@@ -101,8 +101,32 @@ export function createProfessionalRegistrationService({store,drive,verifyInvitat
    await registrationActor(store,identity,{admin:true});
    return includeDocuments?{cycle:REGISTRATION_CYCLE,rows:output.map(({group,...row})=>row)}:{rows:output};
   }
+  if(action==='ADMIN_SAVE'){
+   if(!exact(input,['uid','expectedVersion','changes'])||!validUid(input.uid)||input.uid===identity.uid||
+      !Number.isSafeInteger(input.expectedVersion)||!input.changes||typeof input.changes!=='object'||
+      Array.isArray(input.changes)||!Object.keys(input.changes).length)fail('REGISTRATION_INVALID_INPUT');
+   return store.transaction(async tx=>{
+    await registrationActor(tx,identity,{admin:true});
+    const id=input.uid+'_'+REGISTRATION_CYCLE;
+    const record=await tx.get('professionalRegistrations',id),target=await tx.get('users',input.uid);
+    if(!record?.answers||record.uid!==input.uid||record.cycle!==REGISTRATION_CYCLE||
+       !linkedProfile(target,record))fail('REGISTRATION_FORBIDDEN',403);
+    if(record.version!==input.expectedVersion)fail('REGISTRATION_VERSION_CONFLICT',409);
+    const compact=record.formVariant==='resident',fields=professionalRecordFields(record.answers,compact);
+    const changed=Object.keys(input.changes);
+    if(changed.some(key=>!fields.some(field=>field.id===key)))fail('REGISTRATION_INVALID_INPUT');
+    const proposed={...record.answers,...input.changes};
+    if(professionalRecordFields(proposed,compact)!==fields)fail('REGISTRATION_SCHEMA_CHANGED',409);
+    const valid=validateProfessionalAnswers(proposed,{compact}),answers={...record.answers};
+    for(const key of changed)answers[key]=valid[key];
+    if(changed.includes('outsideWork'))answers.outsideWorkDetails=valid.outsideWorkDetails;
+    const saved={...record,answers,version:record.version+1,updatedAt:now(),lastAdminEdit:{uid:identity.uid,at:now(),fields:changed}};
+    tx.set('professionalRegistrations',id,saved);
+    return {record:saved};
+   });
+  }
   if(action==='DETAIL'){
-   if(!exact(input,['uid'])||!/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(input.uid))fail('REGISTRATION_INVALID_INPUT');await registrationActor(store,identity,{admin:true});const record=await store.get('professionalRegistrations',input.uid+'_'+REGISTRATION_CYCLE);if(record&&(record.uid!==input.uid||record.cycle!==REGISTRATION_CYCLE))fail('REGISTRATION_UNAVAILABLE',503);await registrationActor(store,identity,{admin:true});return {record};
+   if(!exact(input,['uid'])||!/^[-A-Za-z0-9_.@+:%]{1,128}$/.test(input.uid))fail('REGISTRATION_INVALID_INPUT');await registrationActor(store,identity,{admin:true});const record=await store.get('professionalRegistrations',input.uid+'_'+REGISTRATION_CYCLE);if(record&&(record.uid!==input.uid||record.cycle!==REGISTRATION_CYCLE))fail('REGISTRATION_UNAVAILABLE',503);await registrationActor(store,identity,{admin:true});return {record,canAdminEdit:true};
   }
   const hasInvitation=Boolean(input&&Object.hasOwn(input,'invitation'));
   const fields=action==='BOOTSTRAP'?[]:['expectedVersion','answers','truth'];

@@ -59,6 +59,52 @@ function renderRecipients(host,people,filter=''){
  if(!host.childElementCount)host.textContent='Nenhum cadastro ativo disponível.';
 }
 
+function mountBirthdayContact(form,roster,call,current){
+ form.innerHTML='<h4>WhatsApp do aniversário</h4><label>Integrante<select required name="person"><option value="">Selecione uma pessoa</option></select></label>'+
+  '<label>Celular com DDD<input type="tel" name="phone" autocomplete="off" maxlength="24" required disabled></label>'+
+  '<p role="status" aria-live="polite">Esta alteração vale apenas para o cartão de aniversário.</p>'+
+  '<button type="submit" class="primary-button" disabled>Salvar telefone</button> '+
+  '<button type="button" class="secondary-button" disabled>Usar telefone do cadastro</button>';
+ const person=form.elements.person,phone=form.elements.phone,status=form.querySelector('[role=status]');
+ const [save,restore]=form.querySelectorAll('button');
+ for(const {uid,name} of roster)person.add(new Option(name,uid));
+ let version=null,requestId=0;
+ async function contact(mode){
+  const uid=person.value,writing=mode!=='read',ticket=++requestId;
+  if(writing&&(!uid||version===null||save.disabled))return;
+  if(writing&&!window.confirm((mode==='restore'?'Restaurar o telefone do cadastro de ':'Salvar o telefone de ')+person.selectedOptions[0].text+' no cartão de aniversário?'))return;
+  const input=writing?{uid,expectedVersion:version,phone:mode==='restore'?'':phone.value.trim()}:{uid};
+  phone.disabled=save.disabled=restore.disabled=true;
+  person.disabled=writing;
+  if(!writing)phone.value='';
+  version=null;
+  status.textContent=writing?'Salvando…':uid?'Consultando…':'Selecione uma pessoa.';
+  if(!uid)return;
+  try{
+   const result=await call(writing?'BIRTHDAY_CONTACT_SAVE':'BIRTHDAY_CONTACT',input);
+   if(!current()||!form.isConnected||ticket!==requestId)return;
+   if(result.uid!==uid||!Number.isSafeInteger(result.version))throw Error();
+   phone.value=result.phone.replace(/^55(\d{2})(\d{4,5})(\d{4})$/,'($1) $2-$3');
+   version=result.version;
+   phone.disabled=save.disabled=false;
+   restore.disabled=!result.custom;
+   status.textContent=(writing?'Alteração salva. ':'')+(result.custom?'Número exclusivo para aniversários.':'Usando o Cadastro Profissional.');
+  }catch(error){
+   if(!current()||ticket!==requestId)return;
+   if(error.code==='REGISTRATION_INVALID_PHONE'){
+    version=input.expectedVersion;phone.disabled=save.disabled=false;
+    status.textContent='Informe o celular com DDD e nove dígitos.';
+   }else{
+    person.value='';phone.value='';
+    status.textContent=error.status===409?'O número foi alterado. Selecione novamente.':'Selecione a pessoa novamente para conferir o telefone.';
+   }
+  }finally{if(ticket===requestId)person.disabled=false;}
+ }
+ person.onchange=()=>contact('read');
+ form.onsubmit=e=>{e.preventDefault();if(phone.value.trim())void contact('save');};
+ restore.onclick=()=>contact('restore');
+}
+
 function renderActiveCard(host,card){
  host.replaceChildren();
  if(!card){host.textContent='Nenhum cartão manual cadastrado.';return;}
@@ -126,6 +172,11 @@ export function mountCommunityCardAdmin(host,{sender,request,isCurrent=()=>true}
    });
   }
   renderUpcoming(workspace.querySelector('[data-upcoming-birthdays]'),state.upcoming);
+  if(state.canEditBirthdayPhone){
+   const contactForm=document.createElement('form');
+   workspace.querySelector('[data-birthday-settings]').before(contactForm);
+   mountBirthdayContact(contactForm,state.roster,call,current);
+  }
   const birthdayForm=workspace.querySelector('[data-birthday-settings]'),settings=state.settings||{};
   birthdayForm.elements.enabled.checked=settings.enabled!==false;
   birthdayForm.elements.templateId.value=settings.templateId||DEFAULT_BIRTHDAY_TEMPLATE;

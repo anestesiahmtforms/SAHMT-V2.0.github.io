@@ -38,7 +38,7 @@ export async function loadFunctionalResult({key,year,uid,subjectUid,administrato
     const {record=null}=registration;
     const email=user.email?.trim().toLowerCase();
     if(record&&(record.uid!==subjectUid||(own&&(!email||record.email!==email))))return {record:null,unavailable:true};
-    return {record,files:Array.isArray(receipts?.files)?receipts.files:null};
+    return {record,canAdminEdit:registration.canAdminEdit===true,files:Array.isArray(receipts?.files)?receipts.files:null};
   }
   if(key!=='vaccination')throw Error('FK_SOURCE_INVALID');
   const client=await createFunctionalOccupationalReader(faAuth.currentUser,{isCurrent,auth:faAuth});
